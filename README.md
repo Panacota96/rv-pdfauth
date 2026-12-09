@@ -48,7 +48,7 @@ flowchart LR
 | **Single or bulk** | One file, many files, whole folders (`--recursive`) or a list file (`--input-list`). |
 | **Hashing** | Choose 1 or 2 of md5, sha1, sha256, sha512, sha3-256, blake3. Both are computed in the same read. |
 | **Progress** | Progress bar, elapsed time, throughput and estimated time remaining (CLI and GUI). Cancel at any time. |
-| **Auditable** | Every action goes to `logs/<RUN-ID>/audit.jsonl`, where each entry carries the hash of the previous one. `verify-log` detects any edit. |
+| **Auditable** | Every action goes to `logs/<RUN-ID>/audit.jsonl`, where each entry carries the hash of the previous one. `verify-log` detects an edited, deleted or reordered entry (truncation or a full rewrite only with the case log or a timestamp). |
 | **Reports** | A statistics report per run, and for **each file** a technical review and a customer summary — HTML, PDF and JSON, in English, Spanish or French. |
 | **Case folder** | `--case-dir` links the Rakvor tools of one case: each PDF is re-hashed and verified against the evidence registry written at intake by rv-hashinv (`E0001`, …) before it is analysed; see [docs/case-folder.md](docs/case-folder.md). |
 

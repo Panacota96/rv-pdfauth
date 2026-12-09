@@ -50,7 +50,7 @@ flowchart LR
 | **Unitaire ou en masse** | Un fichier, plusieurs fichiers, des dossiers entiers (`--recursive`) ou un fichier de liste (`--input-list`). |
 | **Empreintes** | Choisissez 1 ou 2 parmi md5, sha1, sha256, sha512, sha3-256, blake3. Les deux sont calculées pendant la même lecture. |
 | **Progression** | Barre de progression, temps écoulé, débit et temps restant estimé (CLI et GUI). Annulable à tout moment. |
-| **Auditable** | Chaque action va dans `logs/<RUN-ID>/audit.jsonl`, où chaque entrée porte l'empreinte de la précédente. `verify-log` détecte toute modification. |
+| **Auditable** | Chaque action va dans `logs/<RUN-ID>/audit.jsonl`, où chaque entrée porte l'empreinte de la précédente. `verify-log` détecte une entrée modifiée, supprimée ou déplacée (la troncature ou une réécriture complète, seulement avec le journal de l'affaire ou un horodatage). |
 | **Rapports** | Un rapport de statistiques par exécution et, pour **chaque fichier**, un examen technique et une synthèse pour le client, en HTML, PDF et JSON, en anglais, espagnol ou français. |
 | **Dossier de l'affaire** | `--case-dir` relie les outils Rakvor d'une même affaire : chaque PDF est de nouveau haché et vérifié par rapport au registre des preuves écrit à l'entrée par rv-hashinv (`E0001`, …) avant son analyse ; voir [docs/case-folder.md](docs/case-folder.md) (en anglais). |
 

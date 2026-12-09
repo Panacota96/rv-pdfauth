@@ -90,7 +90,8 @@ rv-pdfauth analyze -i E:\mailbox-export -r --visual-diff off --item-reports flag
 # Apprendre un éditeur à l'outil à partir de fichiers que vous avez faits avec lui (base locale, rien n'est envoyé)
 rv-pdfauth fingerprints learn made-with-editor.pdf --label "Editor X" --category online_editor
 
-# Plus tard, prouver que le journal n'a pas été modifié (vérifie aussi l'horodatage RFC 3161)
+# Plus tard, vérifier si le journal d'exécution a été modifié après son écriture (vérifie aussi
+# l'horodatage RFC 3161)
 rv-pdfauth verify-log rakvor-out\logs\<RUN-ID>
 
 # L'exécution était hors ligne ? Ajoutez l'horodatage de confiance une fois le réseau revenu

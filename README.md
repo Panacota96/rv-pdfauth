@@ -88,7 +88,7 @@ rv-pdfauth analyze -i E:\mailbox-export -r --visual-diff off --item-reports flag
 # Teach the tool an editor from files you made with it (local DB, nothing is sent anywhere)
 rv-pdfauth fingerprints learn made-with-editor.pdf --label "Editor X" --category online_editor
 
-# Later, prove the log was not altered (also checks the RFC 3161 timestamp)
+# Later, check whether the run log was changed after it was written (also checks the RFC 3161 timestamp)
 rv-pdfauth verify-log rakvor-out\logs\<RUN-ID>
 
 # The run was offline? Add the trusted timestamp once the network is back

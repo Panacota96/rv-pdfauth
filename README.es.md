@@ -90,7 +90,8 @@ rv-pdfauth analyze -i E:\mailbox-export -r --visual-diff off --item-reports flag
 # Enseñar a la herramienta un editor a partir de archivos que usted hizo con él (base local, no se envía nada)
 rv-pdfauth fingerprints learn made-with-editor.pdf --label "Editor X" --category online_editor
 
-# Más tarde, demostrar que el log no se alteró (también comprueba el sello de tiempo RFC 3161)
+# Más tarde, comprobar si el log de la ejecución se modificó después de escribirse (también comprueba el
+# sello de tiempo RFC 3161)
 rv-pdfauth verify-log rakvor-out\logs\<RUN-ID>
 
 # ¿La ejecución fue sin red? Agregue el sello de tiempo confiable cuando vuelva la red

@@ -50,7 +50,7 @@ flowchart LR
 | **Unitaire ou en masse** | Un fichier, plusieurs fichiers, des dossiers entiers (`--recursive`) ou un fichier de liste (`--input-list`). |
 | **Empreintes** | Choisissez 1 ou 2 parmi md5, sha1, sha256, sha512, sha3-256, blake3. Les deux sont calculées pendant la même lecture. |
 | **Progression** | Barre de progression, temps écoulé, débit et temps restant estimé (CLI et GUI). Annulable à tout moment. |
-| **Auditable** | Chaque action va dans `logs/<RUN-ID>/audit.jsonl`, où chaque entrée porte l'empreinte de la précédente. `verify-log` détecte toute modification. |
+| **Auditable** | Chaque action va dans `logs/<RUN-ID>/audit.jsonl`, où chaque entrée porte l'empreinte de la précédente. `verify-log` détecte une entrée modifiée, supprimée ou déplacée (la troncature ou une réécriture complète, seulement avec le journal de l'affaire ou un horodatage). |
 | **Rapports** | Un rapport de statistiques par exécution et, pour **chaque fichier**, un examen technique et une synthèse pour le client, en HTML, PDF et JSON, en anglais, espagnol ou français. |
 | **Dossier de l'affaire** | `--case-dir` relie les outils Rakvor d'une même affaire : chaque PDF est de nouveau haché et vérifié par rapport au registre des preuves écrit à l'entrée par rv-hashinv (`E0001`, …) avant son analyse ; voir [docs/case-folder.md](docs/case-folder.md) (en anglais). |
 
@@ -90,7 +90,8 @@ rv-pdfauth analyze -i E:\mailbox-export -r --visual-diff off --item-reports flag
 # Apprendre un éditeur à l'outil à partir de fichiers que vous avez faits avec lui (base locale, rien n'est envoyé)
 rv-pdfauth fingerprints learn made-with-editor.pdf --label "Editor X" --category online_editor
 
-# Plus tard, prouver que le journal n'a pas été modifié (vérifie aussi l'horodatage RFC 3161)
+# Plus tard, vérifier si le journal d'exécution a été modifié après son écriture (vérifie aussi
+# l'horodatage RFC 3161)
 rv-pdfauth verify-log rakvor-out\logs\<RUN-ID>
 
 # L'exécution était hors ligne ? Ajoutez l'horodatage de confiance une fois le réseau revenu

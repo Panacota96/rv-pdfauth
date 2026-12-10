@@ -243,7 +243,8 @@ Item-specific limitations are added where they apply: `VISUAL_DIFF_UNAVAILABLE` 
 (and listed in `technical.json` → `limitations`) when PDFium was missing or could not open or render a revision, so
 part or all of the visual comparison is missing.
 - Changes inside the pixels of a scanned image (retouching) are not detected.
-- The copy examined is compared with nothing before intake: integrity is proven **from intake onward**.
+- The copy examined is compared with nothing before intake: integrity can be checked only **from intake onward**
+  (against the digest recorded at intake).
 
 ---
 

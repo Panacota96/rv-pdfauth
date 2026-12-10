@@ -50,7 +50,7 @@ flowchart LR
 | **Individual o masivo** | Un archivo, muchos archivos, carpetas completas (`--recursive`) o un archivo de lista (`--input-list`). |
 | **Hash** | Elija 1 o 2 de md5, sha1, sha256, sha512, sha3-256, blake3. Ambos se calculan en la misma lectura. |
 | **Progreso** | Barra de progreso, tiempo transcurrido, rendimiento y tiempo restante estimado (CLI y GUI). Se puede cancelar en cualquier momento. |
-| **Auditable** | Cada acción va a `logs/<RUN-ID>/audit.jsonl`, donde cada entrada lleva el hash de la anterior. `verify-log` detecta cualquier edición. |
+| **Auditable** | Cada acción va a `logs/<RUN-ID>/audit.jsonl`, donde cada entrada lleva el hash de la anterior. `verify-log` detecta una entrada editada, borrada o reordenada (el truncado o una reescritura completa, solo con el registro del caso o un sello de tiempo). |
 | **Informes** | Un informe de estadísticas por ejecución y, para **cada archivo**, una revisión técnica y un resumen para el cliente, en HTML, PDF y JSON, en inglés, español o francés. |
 | **Carpeta del caso** | `--case-dir` enlaza las herramientas Rakvor de un caso: cada PDF se vuelve a hashear y se verifica contra el registro de evidencias escrito en la recepción por rv-hashinv (`E0001`, …) antes de analizarlo; ver [docs/case-folder.md](docs/case-folder.md) (en inglés). |
 
@@ -90,7 +90,8 @@ rv-pdfauth analyze -i E:\mailbox-export -r --visual-diff off --item-reports flag
 # Enseñar a la herramienta un editor a partir de archivos que usted hizo con él (base local, no se envía nada)
 rv-pdfauth fingerprints learn made-with-editor.pdf --label "Editor X" --category online_editor
 
-# Más tarde, demostrar que el log no se alteró (también comprueba el sello de tiempo RFC 3161)
+# Más tarde, comprobar si el log de la ejecución se modificó después de escribirse (también comprueba el
+# sello de tiempo RFC 3161)
 rv-pdfauth verify-log rakvor-out\logs\<RUN-ID>
 
 # ¿La ejecución fue sin red? Agregue el sello de tiempo confiable cuando vuelva la red

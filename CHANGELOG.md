@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries are generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by release-please and reviewed by a human.
 
+## [0.5.4](https://github.com/Panacota96/rv-pdfauth/compare/v0.5.3...v0.5.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* **core:** compare log paths case-insensitively on Windows (R-047) ([#38](https://github.com/Panacota96/rv-pdfauth/issues/38)) ([6d2ec36](https://github.com/Panacota96/rv-pdfauth/commit/6d2ec3672763e038fc8d170b1dbbdd71ca70fe83))
+* **gui:** open links in the browser ([#36](https://github.com/Panacota96/rv-pdfauth/issues/36)) ([5bbc368](https://github.com/Panacota96/rv-pdfauth/commit/5bbc3686aa76970c27634196a5b9cbeba8a82bf6))
+
 ## [0.5.3](https://github.com/Panacota96/rv-pdfauth/compare/v0.5.2...v0.5.3) (2026-12-08)
 
 

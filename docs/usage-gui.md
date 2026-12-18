@@ -6,6 +6,30 @@ driver (software rendering, no GPU code of its own).
 
 ![Main window after reviewing the sample evidence](images/gui-main.png)
 
+## How to use (help in the app)
+
+The **How to use** button (top bar, right) opens a panel over the window: what the window is for, the steps in
+order, a table of every field and button (its label as shown, what it means, whether it is required, and the default
+when it is optional, what to enter, what makes it invalid), what the run writes and where, and the path of the full
+guide in the install folder (`docs\quick-guide.md`, in the interface language). **Close** or Escape closes it. In the
+form, required fields end with ` *`, and hovering over a field shows the same meaning. Opening and closing the panel
+are recorded with your other choices (`ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed`). The same text,
+generated from the same data, is in [quick-guide.md](quick-guide.md) ("In-app help").
+
+```mermaid
+flowchart LR
+    B["How to use<br/>(top bar)"] --> P["Help panel"]
+    P --> S["purpose · steps"]
+    P --> F["fields table<br/>label · meaning · required/default · input · invalid when"]
+    P --> O["outputs<br/>logs + reports or runs/rv-pdfauth/RUN-ID"]
+    P --> G["docs\quick-guide*.md<br/>in the install folder"]
+    D[("i18n/LANG.json<br/>section help")] --> P
+    D --> Q["quick guide tables<br/>(generated, tested)"]
+    D --> T["hover text and * on<br/>required fields"]
+```
+
+The panel starts on the current screen. You can switch between review and viewer help without leaving your work.
+
 ## Workflow
 
 ```mermaid
@@ -16,7 +40,7 @@ flowchart TD
     C["4 · Reports + 5 · Trust<br/>language · output folder · examiner · case ID · timestamp · certificate"] --> D
     D["Start review"] --> E{"Running"}
     E -->|progress bar, elapsed, remaining| E
-    E -->|Cancel| F["Partial reports + run_cancelled in the log"]
+    E -->|Cancel| F["Stop requested"]
     E -->|done| G["Results table · Open report · Open log folder"]
     G -->|Review revisions| V["Revision viewer<br/>timeline · previous | current · findings"]
     V -->|Back to results| G
@@ -32,7 +56,7 @@ flowchart TD
 | **4. Reports** | Language (English, Español, Français, or all three), output folder, examiner name (defaults to your Windows user), optional case ID. |
 | **5. Trust** | *Trusted timestamp* (on by default; TSA address editable), *Certificate…* to pick your `.p12`/`.pfx` and its password (kept in memory only, never logged) so every PDF is signed, and *Custody form* (Colombia / France). |
 | **Interface language** | Top-right selector: English, Español, Français. Changes every label immediately; independent of the report language. |
-| **Start review / Cancel** | Start is enabled once evidence is added. During a run the settings are locked and the button becomes *Cancel*. |
+| **Start review / Cancel** | Add evidence or choose a case. Without inputs the case registry supplies paths unless intake is on. Outside a case, fill in the output folder. The destination must allow writing. Requests a stop. Intake may be terminated. PDFAuth checks between files and during hashing. |
 | **Progress** | Bar by bytes processed, `files done / total`, elapsed time (always moving) and estimated time remaining. The file being read is shown below. |
 | **Result** | Counts by severity, **Open report** (statistics page in your language), **Open log folder**, and the **Results** table: one row per file with its status, number of findings (and the highest severity) and number of revisions. **Review revisions** is enabled for files with two or more revisions. |
 
@@ -66,7 +90,7 @@ data and findings the engine returned, and the diff pictures in `reports/<run>/i
 | **Item / Revisions / Page** | Pick the file, the revision pair (`Rev r-1 vs r`, marked *changed* or *no visual change*) and the page (changed pages show the changed share of pixels). Opening an item jumps to its first pair with a change and that pair's first changed page. |
 | **Timeline** | One card per revision: date (Info ModDate, else CreationDate, else XMP), producer, time since the previous revision (red when a revision is dated *before* the previous one), signature, and badges for the findings attached to that revision, coloured by severity. The selected pair is outlined; click a card to compare it with the revision before it. |
 | **Previous / Current** | The two halves of the diff picture side by side, changed regions outlined in violet by the engine and highlighted in cyan by the viewer. The mouse wheel zooms at the pointer, dragging pans, double-click (or **Fit**) resets; both halves always move together. **–** / **+** zoom in steps (50 % to 1600 % of "fit"). |
-| **Digest check** | Before showing a picture the viewer hashes it and compares it with the digest written to the audit log during the run: green *matches*, red *does NOT match* (the file was changed after the run). |
+| **Digest check** | The viewer compares a loaded picture only if it has a usable recorded digest. A match concerns that picture alone. |
 | **Findings for this item** | Every finding of the file, most severe first, with what it **shows** and what it **does not prove**, in the interface language. |
 
 When the visual diff did not run (PDFium missing, option off), the viewer still shows the timeline and the
@@ -106,7 +130,10 @@ with the time it happened (`at_utc`):
 | Options | `ui_extract_revisions_changed`, `ui_visual_diff_changed`, `ui_dpi_changed`, `ui_max_pages_changed`, `ui_objects_dump_changed`, `ui_extract_embedded_changed`, `ui_worker_timeout_changed`, `ui_worker_memory_changed`, `ui_fingerprints_db_changed`, `ui_item_reports_changed` |
 | Opened by RV Hub with `--case-dir` | `ui_case_dir_from_launcher`, `ui_case_dir_changed` (or `ui_launch_argument_ignored`) |
 | Press Start | `ui_start_clicked` (final settings, including all options) |
-| Press Cancel | `item_cancelled`, `run_cancelled` |
+| Open help, switch screens, request the guide or close help | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
+| Cancellation detected during hashing or between files | `item_cancelled` (during hashing), `run_cancelled` |
+
+Help events stay in memory until the next run starts. Closing the app first discards them.
 
 Errors during the run appear under **Warnings** and in the log as `item_error`.
 Validation messages shown *before* a run (e.g. "Add at least one file or folder", a missing fingerprint database)

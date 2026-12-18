@@ -8,6 +8,31 @@ gráfico (renderizado por software, sin código de GPU propio).
 
 ![Ventana principal tras revisar la evidencia de muestra](images/gui-main.png)
 
+## Cómo usar (ayuda en la aplicación)
+
+El botón **Cómo usar** (barra superior, a la derecha) abre un panel sobre la ventana: para qué sirve, los pasos en
+orden, una tabla de cada campo y botón (su etiqueta tal como se ve, qué significa, si es obligatorio y, si es
+opcional, su valor por defecto, qué escribir, qué lo hace no válido), qué escribe la ejecución y dónde, y la ruta de la
+guía completa en la carpeta de instalación (`docs\quick-guide.es.md`, en el idioma de la interfaz). **Cerrar** o
+Escape lo cierra. En el formulario, los campos obligatorios terminan en ` *`, y al pasar el ratón sobre un campo se ve
+el mismo significado. Abrir y cerrar el panel queda registrado con sus demás elecciones (`ui_help_opened`, `ui_help_screen_selected`,
+`ui_help_guide_opened`, `ui_help_closed`). El mismo texto, generado desde los mismos datos, está en
+[quick-guide.es.md](quick-guide.es.md) ("Ayuda en la aplicación").
+
+```mermaid
+flowchart LR
+    B["Cómo usar<br/>(barra superior)"] --> P["Panel de ayuda"]
+    P --> S["para qué sirve · pasos"]
+    P --> F["tabla de campos<br/>etiqueta · significado · obligatorio/defecto · qué escribir · no válido si"]
+    P --> O["salidas<br/>logs + informes o runs/rv-pdfauth/RUN-ID"]
+    P --> G["docs\quick-guide*.md<br/>en la carpeta de instalación"]
+    D[("i18n/LANG.json<br/>sección help")] --> P
+    D --> Q["tablas de la guía rápida<br/>(generadas, probadas)"]
+    D --> T["texto al pasar el ratón y * en<br/>los campos obligatorios"]
+```
+
+El panel se abre en la pantalla actual. Puede alternar entre la ayuda de revisión y la del visor sin salir del trabajo.
+
 ## Flujo de trabajo
 
 ```mermaid
@@ -18,7 +43,7 @@ flowchart TD
     C["4 · Informes + 5 · Confianza<br/>idioma · carpeta de salida · perito · ID del caso · sello de tiempo · certificado"] --> D
     D["Iniciar revisión"] --> E{"En curso"}
     E -->|barra de progreso, transcurrido, restante| E
-    E -->|Cancelar| F["Informes parciales + run_cancelled en el log"]
+    E -->|Cancelar| F["Parada solicitada"]
     E -->|terminado| G["Tabla de resultados · Abrir informe · Abrir carpeta de logs"]
     G -->|Revisar revisiones| V["Visor de revisiones<br/>línea de tiempo · anterior | actual · hallazgos"]
     V -->|Volver a resultados| G
@@ -34,7 +59,7 @@ flowchart TD
 | **4. Informes** | Idioma (English, Español, Français o los tres), carpeta de salida, nombre del perito (por defecto su usuario de Windows), ID del caso opcional. |
 | **5. Confianza** | *Sello de tiempo confiable* (activado por defecto; la dirección de la TSA se puede editar), *Certificate…* para elegir su `.p12`/`.pfx` y su contraseña (solo en memoria, nunca se registra) para firmar cada PDF, y *Formato de custodia* (Colombia / Francia). |
 | **Idioma de la interfaz** | Selector arriba a la derecha: English, Español, Français. Cambia todas las etiquetas de inmediato; es independiente del idioma de los informes. |
-| **Iniciar revisión / Cancelar** | Iniciar se habilita en cuanto se agrega evidencia. Durante una ejecución los ajustes quedan bloqueados y el botón pasa a ser *Cancelar*. |
+| **Iniciar revisión / Cancelar** | Añada evidencias o elija un caso. Sin entradas, el registro aporta las rutas salvo si se activa la admisión. Fuera de un caso, indique la carpeta de salida. El destino debe permitir escritura. Solicita detener el proceso. La admisión puede interrumpirse. PDFAuth comprueba la solicitud entre archivos y al calcular hashes. |
 | **Progreso** | Barra por bytes procesados, `archivos hechos / total`, tiempo transcurrido (siempre en movimiento) y tiempo restante estimado. Debajo se muestra el archivo que se está leyendo. |
 | **Resultado** | Conteos por severidad, **Abrir informe** (página de estadísticas en su idioma), **Abrir carpeta de logs** y la tabla **Resultados**: una fila por archivo con su estado, el número de hallazgos (y la severidad más alta) y el número de revisiones. **Revisar revisiones** se habilita para los archivos con dos o más revisiones. |
 
@@ -69,7 +94,7 @@ datos de revisiones y los hallazgos que devolvió el motor, y las imágenes de d
 | **Archivo / Revisiones / Página** | Elija el archivo, el par de revisiones (`Rev r-1 vs r`, marcado *cambiada* o *sin cambio visual*) y la página (las páginas cambiadas muestran la proporción de píxeles cambiados). Al abrir un archivo se salta a su primer par con un cambio y a la primera página cambiada de ese par. |
 | **Línea de tiempo** | Una tarjeta por revisión: fecha (Info ModDate, si no CreationDate, si no XMP), productor, tiempo desde la revisión anterior (en rojo cuando una revisión tiene fecha *anterior* a la previa), firma, y distintivos de los hallazgos asociados a esa revisión, coloreados por severidad. El par seleccionado aparece resaltado; haga clic en una tarjeta para compararla con la revisión anterior. |
 | **Anterior / Actual** | Las dos mitades de la imagen de diferencias lado a lado, las regiones cambiadas recuadradas en violeta por el motor y resaltadas en cian por el visor. La rueda del ratón amplía en el puntero, arrastrar desplaza, el doble clic (o **Ajustar**) restablece; ambas mitades se mueven siempre juntas. **–** / **+** amplían por pasos (del 50 % al 1600 % de "ajustar"). |
-| **Control de hash** | Antes de mostrar una imagen el visor calcula su hash y lo compara con el hash escrito en el log de auditoría durante la ejecución: verde *coincide*, rojo *NO coincide* (el archivo se modificó tras la ejecución). |
+| **Control de hash** | El visor compara la imagen cargada solo si tiene un hash registrado utilizable. La coincidencia solo se refiere a esa imagen. |
 | **Hallazgos de este archivo** | Todos los hallazgos del archivo, los más graves primero, con lo que **muestra** y lo que **no demuestra**, en el idioma de la interfaz. |
 
 Cuando la comparación visual no se ejecutó (falta PDFium, opción desactivada), el visor sigue mostrando la línea de
@@ -111,7 +136,10 @@ log de auditoría, cada una con la hora en que ocurrió (`at_utc`):
 | Opciones | `ui_extract_revisions_changed`, `ui_visual_diff_changed`, `ui_dpi_changed`, `ui_max_pages_changed`, `ui_objects_dump_changed`, `ui_extract_embedded_changed`, `ui_worker_timeout_changed`, `ui_worker_memory_changed`, `ui_fingerprints_db_changed`, `ui_item_reports_changed` |
 | Abierta por RV Hub con `--case-dir` | `ui_case_dir_from_launcher`, `ui_case_dir_changed` (o `ui_launch_argument_ignored`) |
 | Pulsar Iniciar | `ui_start_clicked` (ajustes finales, incluidas todas las opciones) |
-| Pulsar Cancelar | `item_cancelled`, `run_cancelled` |
+| Abrir la ayuda, cambiar de pantalla, solicitar la guía o cerrar la ayuda | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
+| Cancelación detectada al calcular hashes o entre archivos | `item_cancelled` (durante el cálculo del hash), `run_cancelled` |
+
+Los eventos de ayuda se conservan en memoria hasta que se inicia la siguiente ejecución. Si se cierra antes la aplicación, se pierden.
 
 Los errores durante la ejecución aparecen en **Advertencias** y en el log como `item_error`.
 Los mensajes de validación mostrados *antes* de una ejecución (p. ej. "Add at least one file or folder", una base de

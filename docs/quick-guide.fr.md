@@ -65,7 +65,7 @@ en mémoire, puis inscrite dans le journal d'audit de l'exécution comme une ent
 | **Horodatage de confiance** (case et adresse) | Coché par défaut. Demande à l'autorité RFC 3161 de cette adresse d'horodater le journal d'audit. | `ui_timestamp_changed` |
 | **Parcourir…** à côté de **Certificat de signature (.p12/.pfx)** | Choisit votre certificat. Chaque rapport PDF est alors signé avec lui. Saisissez le **Mot de passe du certificat** dans le champ en dessous. Le mot de passe est gardé en mémoire seulement et n'est jamais journalisé. | `ui_signing_certificate_changed` (le chemin seulement) |
 | **Lancer l'analyse** | Lance l'exécution avec les réglages affichés. | `ui_start_clicked`, puis toute l'exécution (voir [Où vont les sorties](#où-vont-les-sorties)) |
-| **Annuler** | S'arrête après le fichier en cours de lecture et écrit des rapports partiels. | `item_cancelled`, `run_cancelled` |
+| **Annuler** | Demande un arrêt. La collecte peut être interrompue. PDFAuth vérifie la demande entre les fichiers et pendant le calcul des empreintes. Uniquement en cours de traitement. Un processus peut finir avant l'arrêt. Les rapports peuvent être partiels. | Si détecté `item_cancelled`, `run_cancelled` |
 | **Ouvrir le rapport** | Ouvre le rapport de statistiques (`statistics.<LANG>.html`) de l'exécution terminée. | Rien |
 | **Ouvrir le dossier des journaux** | Ouvre le dossier des journaux de l'exécution. | Rien |
 | **Ouvrir le rapport d'empreintes** | Après une exécution avec **Enregistrer d'abord les éléments de preuve avec RV HashInv** : ouvre le rapport de statistiques de rv-hashinv. | Rien |
@@ -74,6 +74,7 @@ en mémoire, puis inscrite dans le journal d'audit de l'exécution comme une ent
 | **-**, **+** et **Ajuster** (visionneuse de révisions) | Dézooment, zooment et réinitialisent le zoom des deux moitiés de l'image. La molette zoome aussi et le glisser déplace. | Rien |
 | **ID des éléments** (panneau de résultat) | Après une exécution dans un dossier de l'affaire, liste l'identifiant de chaque élément (E0001…) et son contrôle contre le registre. Lecture seule. | Rien |
 | **Avertissements** (panneau de résultat) | Liste les erreurs rencontrées pendant l'exécution. Lecture seule. | Rien ici : l'exécution journalise chaque erreur comme `item_error` |
+| **Mode d'emploi** (barre du haut, à droite) | Ouvre l'aide de cette fenêtre : à quoi elle sert, les étapes, chaque champ (obligatoire ou facultatif, valeur par défaut, quoi saisir, ce qui le rend invalide) et ce qu'elle écrit. **Fermer** ou Échap la ferme ; **Ouvrir le guide** ouvre cette page depuis le dossier d'installation. Les champs obligatoires sont marqués ` *` dans la fenêtre, et chaque champ affiche sa signification au survol. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 Cet horodatage n'est qualifié au sens d'eIDAS que si l'adresse est celle d'un prestataire de
 services de confiance qualifié (QTSP) inscrit sur une liste de confiance de l'UE ; l'adresse par défaut (DigiCert) ne
@@ -82,8 +83,112 @@ l'est pas.
 Les sélecteurs (algorithmes d'empreinte, langue des rapports, langue de l'interface, fiche de traçabilité) sont aussi
 consignés : `ui_hash_selection_changed`, `ui_language_changed`, `ui_interface_language_changed` et
 `ui_jurisdiction_changed`. Dans la visionneuse de révisions, les sélecteurs **Fichier**, **Révisions** et **Page** et
-les cartes de la chronologie choisissent ce qui est affiché ; avant d'afficher une image, la visionneuse la compare à
-l'empreinte du journal d'audit (vert : correspond ; rouge : modifiée après l'exécution).
+les cartes de la chronologie choisissent ce qui est affiché. La visionneuse compare une image chargée uniquement si une empreinte enregistrée est utilisable. La correspondance concerne cette seule image.
+
+## Aide intégrée : les champs de la fenêtre
+
+Le même texte que le panneau **Mode d'emploi**, généré depuis `i18n/fr.json` (section `help`) : un test échoue si les deux diffèrent.
+
+<!-- help:begin (generated from i18n help data: do not edit by hand) -->
+
+### RV PDFAuth - Examen
+
+Recherchez des indices de modification des PDF. Un constat ne prouve pas une falsification et son absence ne prouve pas l'authenticité.
+
+1. Ajoutez des fichiers ou dossiers, déposez-les ici ou utilisez les chemins du registre d'une affaire.
+2. Choisissez une ou deux empreintes. Vérifiez les limites de comparaison et le dossier de sortie.
+3. Choisissez les langues des rapports et les options de signature. Désactivez l'horodatage pour travailler hors ligne.
+4. Cliquez sur Lancer l'analyse. Vérifiez les avertissements et ouvrez le rapport ou examinez les révisions.
+
+| Champ (tel qu'affiché) | Ce qu'il signifie | Obligatoire ? | Quoi saisir | Invalide si |
+| --- | --- | --- | --- | --- |
+| **Langue de l'interface** | Change la langue de la fenêtre et de l'aide. | Facultatif (par défaut : English) | English, Español, Français | - |
+| **Ajouter des fichiers…** | Ajoute des fichiers à la liste des preuves. | Bouton | Choisissez un ou plusieurs fichiers. | Les chemins en double sont ignorés. |
+| **Ajouter un dossier…** | Ajoute un dossier de preuves. | Bouton | Choisissez un dossier. | Les chemins en double sont ignorés. |
+| **…ou saisissez / collez un chemin puis Entrée** | Prépare un chemin. Appuyez sur Entrée pour l'ajouter. | Facultatif (par défaut : Vide) | Fichier ou dossier | Les chemins vides sont ignorés. |
+| **Ajouter le chemin** | Ajoute le chemin sans espaces ni guillemets doubles extérieurs. | Bouton | Cliquer | Les chemins en double sont ignorés. |
+| **x** | Retire cette ligne de la liste. Le fichier reste sur le disque. | Bouton | Cliquer | - |
+| **Inclure les sous-dossiers** | Inclut les sous-dossiers lors du parcours des dossiers. | Facultatif (par défaut : Activé) | Cocher ou décocher | - |
+| **Dossier de l'affaire** | Associe une affaire partagée et fixe la destination. Effacez le chemin pour la dissocier. | Facultatif (par défaut : Vide sauf si fourni au lancement) | Chemin du dossier | Une nouvelle affaire exige un identifiant. Une affaire existante doit passer les contrôles. |
+| **Parcourir…** | Choisit le dossier partagé de l'affaire. | Bouton | Cliquer | - |
+| **Enregistrer d'abord les éléments de preuve avec RV HashInv** | Lance RV HashInv en premier pour enregistrer les preuves de l'affaire. | Facultatif (par défaut : Désactivé) | Cocher ou décocher | Exige un dossier d'affaire, des entrées explicites et un exécutable rv-hashinv utilisable. |
+| **2. Algorithmes d'empreinte (1 ou 2)** | Calcule les empreintes des entrées lisibles. L'affaire peut adapter le choix pour partager un algorithme avec le registre. | Obligatoire | 1 ou 2 (sha256 au départ) | Impossible de retirer le dernier ou d'en ajouter un troisième. |
+| **md5** | Inclut l'empreinte md5. | Facultatif (par défaut : Désactivé) | Cocher ou décocher | Gardez 1 ou 2 choix. |
+| **sha1** | Inclut l'empreinte sha1. | Facultatif (par défaut : Désactivé) | Cocher ou décocher | Gardez 1 ou 2 choix. |
+| **sha256** | Inclut l'empreinte sha256. | Facultatif (par défaut : Activé) | Cocher ou décocher | Gardez 1 ou 2 choix. |
+| **sha512** | Inclut l'empreinte sha512. | Facultatif (par défaut : Désactivé) | Cocher ou décocher | Gardez 1 ou 2 choix. |
+| **sha3-256** | Inclut l'empreinte sha3-256. | Facultatif (par défaut : Désactivé) | Cocher ou décocher | Gardez 1 ou 2 choix. |
+| **blake3** | Inclut l'empreinte blake3. | Facultatif (par défaut : Désactivé) | Cocher ou décocher | Gardez 1 ou 2 choix. |
+| **Extraire chaque révision (revisions/rev-NN.pdf)** | Enregistre les préfixes exacts en octets dans revisions/rev-NN.pdf. | Facultatif (par défaut : Activé) | Cocher ou décocher | Seulement pour plusieurs révisions avec préfixes récupérables. |
+| **Export des objets (objects.json)** | Écrit l'arbre des objets PDF dans objects.json. | Facultatif (par défaut : Activé) | Cocher ou décocher | - |
+| **Comparaison visuelle entre révisions** | Compare les révisions consécutives et enregistre les images des pages modifiées. | Facultatif (par défaut : Activé) | Cocher ou décocher | Exige plusieurs révisions et un rendu réussi avec PDFium. |
+| **PPP** | Règle la résolution du rendu. | Facultatif (par défaut : 110) | 72, 96, 110, 150, 200, 300 | Exige la comparaison visuelle. |
+| **Pages max.** | Limite les pages communes comparées par paire. | Facultatif (par défaut : 50) | 10, 25, 50, 100, 250, 500 | Exige la comparaison visuelle. |
+| **Extraire fichiers et images incorporés** | Enregistre les flux disponibles des pièces jointes et images dans embedded/. | Facultatif (par défaut : Activé) | Cocher ou décocher | - |
+| **Délai max. (s)** | Limite la durée du traitement par PDF en secondes. | Facultatif (par défaut : 120) | 60, 120, 300, 600, 1800 | - |
+| **Mémoire (Mo)** | Fixe la limite de mémoire par PDF en Mo. | Facultatif (par défaut : 2048) | 1024, 2048, 4096, 8192, 16384 | - |
+| **Tous les fichiers** | Demande des rapports individuels pour chaque résultat. | Facultatif (par défaut : Activé) | Sélectionner | - |
+| **Fichiers signalés uniquement** | Omet les rapports individuels sans constat de niveau supérieur à informatif. Les statistiques incluent tous les résultats. | Facultatif (par défaut : Désactivé) | Sélectionner | - |
+| **Base d'empreintes supplémentaire** | Ajoute des empreintes d'éditeurs à la comparaison. | Facultatif (par défaut : Vide) | JSON (fingerprints export) | Un fichier absent arrête le traitement. Seule une base chargée fournit des empreintes. |
+| **Parcourir…** | Choisit une base supplémentaire d'empreintes. | Bouton | JSON | Le fichier doit exister. |
+| **Langue des rapports** | Choisit les langues des rapports indépendamment de la fenêtre. | Facultatif (par défaut : English) | English, Español, Français, Les trois (EN + ES + FR) | - |
+| **Dossier de sortie** | Fixe la destination hors affaire. Une affaire la définit automatiquement. | Obligatoire | Chemin du dossier (rakvor-out) | Ne peut être vide hors affaire. La destination doit permettre l'écriture. |
+| **Parcourir…** | Choisit le dossier de sortie hors affaire. | Bouton | Cliquer | - |
+| **Expert** | Identifie l'examinateur dans les rapports et le journal. | Facultatif (par défaut : Utilisateur Windows, même si le champ est vide) | Nom | - |
+| **Référence du dossier** | Identifie l'affaire dans les rapports. | Facultatif (par défaut : Vide (requis uniquement pour créer une affaire)) | CASE-2026-014 | Si fourni, doit correspondre à l'affaire existante. |
+| **Fiche de possession** | Choisit le formulaire de garde. Une affaire existante fixe sa juridiction. | Facultatif (par défaut : Colombie (Fiscalía)) | Colombie (Fiscalía), France (scellé) | - |
+| **Horodatage de confiance** | Demande un horodatage RFC 3161 de la tête du journal avant les statistiques. Envoie une empreinte par le réseau. | Facultatif (par défaut : Activé) | Cocher ou décocher | Un échec produit un avertissement. |
+| **Horodatage de confiance** | Définit l'adresse du serveur d'horodatage. | Facultatif (par défaut : http://timestamp.digicert.com) | URL RFC 3161 | Actif uniquement si l'horodatage est activé. |
+| **Certificat de signature (.p12/.pfx)** | Indique le certificat et la clé privée pour signer les rapports PDF. | Facultatif (par défaut : Vide) | PKCS#12 (.p12, .pfx) | Un certificat absent ou illisible arrête le traitement. |
+| **Parcourir…** | Choisit le fichier de signature. | Bouton | .p12, .pfx | Le fichier doit exister. |
+| **Mot de passe du certificat** | Déverrouille le fichier de signature. Le mot de passe est masqué et exclu du journal. | Facultatif (par défaut : Vide) | Mot de passe PKCS#12 | Un mot de passe incorrect empêche le chargement du certificat. |
+| **Lancer l'analyse** | Lance l'examen avec les réglages affichés. | Bouton | Cliquer | Ajoutez des preuves ou choisissez une affaire. Sans entrées, le registre fournit les chemins sauf si la collecte est activée. |
+| **Annuler** | Demande un arrêt. La collecte peut être interrompue. PDFAuth vérifie la demande entre les fichiers et pendant le calcul des empreintes. | Bouton | Cliquer | Uniquement en cours de traitement. Un processus peut finir avant l'arrêt. Les rapports peuvent être partiels. |
+| **ID des éléments** | Affiche ou masque les identifiants du registre et les résultats de comparaison. | Bouton | Cliquer | Uniquement avec des résultats d'affaire. |
+| **Ouvrir le rapport** | Ouvre statistics.LANG.html dans la première langue des rapports. | Bouton | Cliquer | Exige des résultats. |
+| **Ouvrir le dossier des journaux** | Ouvre le dossier des journaux de ce traitement. | Bouton | Cliquer | Exige des résultats. |
+| **Ouvrir le rapport d'empreintes** | Ouvre statistics.LANG.html de HashInv dans la langue choisie (EN pour le choix multilingue) ou le dossier si absent. | Bouton | Cliquer | Exige un dossier de rapports de collecte. |
+| **Examiner les révisions** | Ouvre la visionneuse des révisions pour cette ligne. | Bouton | Cliquer | Exige plusieurs révisions ou une paire de révisions. |
+| **Avertissements** | Affiche ou masque les avertissements. | Bouton | Cliquer | Uniquement en présence d'avertissements. |
+
+Ce qu'il écrit et affiche:
+
+- Dans le dossier de sortie : logs/RUN-ID/ et reports/RUN-ID/. Pour une affaire : logs/ et reports/ sous runs/rv-pdfauth/RUN-ID/.
+- L'analyse PDF concerne les fichiers avec extension .pdf ou commençant par %PDF-. Dans une affaire, les éléments dont l'empreinte a été calculée sont comparés au registre si une entrée est trouvée.
+- Le dossier des journaux contient audit.jsonl et sa copie lisible non vérifiée audit.log. Un horodatage réussi ajoute timestamp-NNNNN.tsr et .json.
+- audit.jsonl consigne les empreintes de environment.json et hashes.csv du dossier des journaux, des rapports produits et des fichiers d'analyse dont le calcul a réussi.
+- Les rapports comprennent statistics.json et statistics.LANG.html/.pdf. Les rapports individuels sous items/NNNNN-nom/ comprennent technical.json, summary.json, custody.json et leurs versions .LANG.html/.pdf. La garde utilise ES et EN pour la Colombie, FR et EN pour la France.
+- Une vérification réussie de la chaîne n'a trouvé aucune entrée modifiée, supprimée ou réordonnée. Détecter une troncature ou une réécriture complète exige une référence externe.
+
+### Visionneuse de révisions
+
+Comparez les révisions enregistrées et consultez les limites de chaque constat.
+
+1. Choisissez un fichier et une paire ou cliquez sur une fiche après la première.
+2. Choisissez une page. Sur une image, utilisez la molette pour zoomer et faites glisser les deux moitiés.
+3. Vérifiez l'état de l'empreinte de l'image et les constats avant de revenir aux résultats.
+
+| Champ (tel qu'affiché) | Ce qu'il signifie | Obligatoire ? | Quoi saisir | Invalide si |
+| --- | --- | --- | --- | --- |
+| **Langue de l'interface** | Change la langue de la fenêtre et de l'aide. | Facultatif (par défaut : English) | English, Español, Français | - |
+| **Retour aux résultats** | Revient à la liste des résultats. | Bouton | Cliquer | - |
+| **Fichier** | Choisit un fichier avec des révisions à comparer. | Facultatif (par défaut : Ligne sélectionnée) | Sélectionner | - |
+| **Révisions** | Choisit des révisions consécutives. | Facultatif (par défaut : Première paire modifiée ou première disponible) | Sélectionner | - |
+| **Page** | Choisit une page comparée. Le zoom et le décalage sont réinitialisés. | Facultatif (par défaut : Première page modifiée ou première disponible) | Sélectionner | Vide si aucune page n'a été comparée. |
+| **-** | Divise le zoom commun par 1,25. | Bouton | Cliquer | Minimum 50 % |
+| **+** | Multiplie le zoom commun par 1,25. | Bouton | Cliquer | Maximum 1600 % |
+| **Ajuster** | Centre les deux moitiés à 100 % de la taille ajustée. | Bouton | Cliquer | - |
+| **Chronologie** | Choisit la paire se terminant par cette révision. | Bouton | Cliquez sur une fiche. | La première fiche n'a pas de révision précédente. |
+| **Précédente** | Examinez la révision précédente. Les deux vues se déplacent ensemble. | Facultatif (par défaut : Centrée et ajustée) | Molette pour zoomer, glisser pour déplacer, double-clic pour ajuster. | Exige une image chargée à deux volets. |
+| **Actuelle** | Examinez la révision suivante. Les deux vues se déplacent ensemble. | Facultatif (par défaut : Centrée et ajustée) | Molette pour zoomer, glisser pour déplacer, double-clic pour ajuster. | Exige une image chargée à deux volets. |
+
+Ce qu'il écrit et affiche:
+
+- La consultation ne produit aucun rapport. Une page modifiée peut avoir un fichier visual/rev-NN-vs-NN-page-NNN.png dans le dossier de l'élément.
+- La visionneuse compare une image chargée uniquement si une empreinte enregistrée est utilisable. La correspondance concerne cette seule image.
+
+Les éléments de preuve ne sont jamais modifiés : les outils Rakvor les lisent seulement. Chaque résultat est un signal, pas un verdict : il dit ce qui a été observé, pas ce que cela prouve.
+<!-- help:end -->
 
 ## Tâche 1 : Analyser un PDF ou un dossier
 
@@ -213,9 +318,9 @@ affaire ou un identifiant d'élément inconnu.
 
 **Ce qu'elle écrit :** rien. Elle lit seulement.
 
-**Comment lire le résultat :** `OK` (code de sortie 0) signifie qu'aucune entrée n'a été modifiée, supprimée ni
-réordonnée, que chaque jeton d'horodatage correspond, et que chaque rapport, révision, image, `hashes.csv` et
-`environment.json` a toujours l'empreinte consignée par le journal. `BROKEN` (code de sortie 3) liste un problème par
+**Comment lire le résultat :** `OK` (code de sortie 0) indique que les contrôles ont réussi. Une vérification réussie de la chaîne n'a trouvé aucune entrée modifiée, supprimée ou réordonnée. Détecter une troncature ou une réécriture complète exige une référence externe.
+Les jetons et empreintes de sortie contrôlés correspondent aux valeurs consignées. La copie lisible audit.log n'est pas vérifiée.
+`BROKEN` (code de sortie 3) liste un problème par
 ligne. Le code de sortie 1 signifie que le journal ou le fichier `--tsa-ca` ne peut pas être lu. La révocation du
 certificat de la TSA n'est jamais vérifiée.
 
@@ -236,8 +341,8 @@ certificat de la TSA n'est jamais vérifiée.
 
 **Ce qu'elle écrit :** rien. Elle lit seulement.
 
-**Comment lire le résultat :** `OK` (code de sortie 0) signifie que le journal de l'affaire, le registre, le journal
-d'audit de chaque exécution (de tout outil Rakvor) et les sorties consignées par les exécutions sont intacts. Les
+**Comment lire le résultat :** `OK` (code de sortie 0) indique qu'aucun contrôle du journal de l'affaire, du registre, des journaux des traitements ou des sorties consignées n'a échoué.
+Les
 avertissements (par exemple une exécution encore en cours) sont affichés mais ne font pas échouer la vérification.
 `BROKEN` (code de sortie 3) liste chaque contrôle en échec. Le code de sortie 1 signifie que le dossier n'est pas un
 dossier d'affaire (pas de `case.json`).
@@ -331,7 +436,7 @@ code de sortie 2, une erreur d'utilisation (catégorie inconnue, `--label` absen
 
 | Code | Signification | Renvoyé par |
 | --- | --- | --- |
-| 0 | Terminé ; aucune constatation de gravité élevée (commandes de vérification : tout ce qui est vérifié est intact). | toutes les commandes |
+| 0 | Terminé ; aucune constatation de gravité élevée (commandes de vérification : aucun échec détecté). | toutes les commandes |
 | 1 | Erreur d'exécution : entrée introuvable, sortie non inscriptible, journal de l'affaire verrouillé, mauvais mot de passe du certificat, fichier `--fingerprints-db` absent, TSA injoignable (`timestamp` seulement ; `analyze` affiche `timestamp: pending` et continue), dossier qui n'est pas une affaire, autotest en échec, fichier d'empreinte qui n'est pas un PDF ou fichier d'export qui existe déjà, ou vérification des mises à jour impossible. | `analyze`, `verify-log`, `verify-case`, `timestamp`, `self-test`, `fingerprints`, `update-check` |
 | 2 | Erreur d'utilisation : option inconnue, valeur incorrecte, plus de deux algorithmes, dossier d'une autre affaire, identifiant d'élément inconnu, catégorie d'empreinte inconnue. | toutes les commandes (option inconnue) ; `analyze`, `fingerprints learn` |
 | 3 | Au moins une constatation de gravité élevée, un journal rompu, un contrôle de l'affaire en échec ou (pour `update-check`) une version plus récente. | `analyze`, `verify-log`, `verify-case`, `timestamp`, `update-check` |

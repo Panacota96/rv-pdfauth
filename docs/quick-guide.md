@@ -61,7 +61,7 @@ then written to the run's audit log as a `ui_*` entry when the run starts.
 | **Trusted timestamp** (tick box and address) | On by default. Asks the RFC 3161 authority at that address to timestamp the audit log. | `ui_timestamp_changed` |
 | **Browse…** next to **Signing certificate (.p12/.pfx)** | Chooses your certificate. Each PDF report is then signed with it. Type the **Certificate password** in the field below it. The password is kept in memory only and is never logged. | `ui_signing_certificate_changed` (the path only) |
 | **Start review** | Starts the run with the settings shown. | `ui_start_clicked`, then the whole run (see [Where the outputs go](#where-the-outputs-go)) |
-| **Cancel** | Stops after the file being read and writes partial reports. | `item_cancelled`, `run_cancelled` |
+| **Cancel** | Requests a stop. Intake may be terminated. PDFAuth checks between files and during hashing. Only during a run. A worker may finish first. Reports may be partial. | If detected `item_cancelled`, `run_cancelled` |
 | **Open report** | Opens the statistics report (`statistics.<LANG>.html`) of the finished run. | Nothing |
 | **Open log folder** | Opens the run's log folder. | Nothing |
 | **Open hash report** | After a run with **Register the evidence with RV HashInv first**: opens rv-hashinv's statistics report. | Nothing |
@@ -70,6 +70,7 @@ then written to the run's audit log as a `ui_*` entry when the run starts.
 | **-**, **+** and **Fit** (revision viewer) | Zoom out, zoom in, and reset the zoom of both halves of the picture. The mouse wheel zooms and dragging pans too. | Nothing |
 | **Evidence IDs** (result panel) | After a run in a case folder, lists each item's evidence id (E0001…) and its registry check. Read-only. | Nothing |
 | **Warnings** (result panel) | Lists the errors met during the run. Read-only. | Nothing here: the run logs each error as `item_error` |
+| **How to use** (top bar, right) | Opens the help of this window: what it is for, the steps, every field (required or optional, default, what to enter, what makes it invalid) and what it writes. **Close** or Escape closes it; **Open the guide** opens this page from the install folder. Required fields are marked ` *` in the window, and every field shows its meaning when hovered. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 The timestamp is eIDAS-qualified only if the TSA address is that of a qualified trust service provider (QTSP) on an EU
 trusted list; the default address (DigiCert) is not one.
@@ -77,8 +78,112 @@ trusted list; the default address (DigiCert) is not one.
 The selectors (hash algorithms, report language, interface language, custody form) are recorded too:
 `ui_hash_selection_changed`, `ui_language_changed`, `ui_interface_language_changed` and `ui_jurisdiction_changed`.
 In the revision viewer, the **Item**, **Revisions** and **Page** selectors and the timeline cards choose what is
-shown; before showing a picture, the viewer checks it against the digest in the audit log (green: matches; red: changed
-after the run).
+shown. The viewer compares a loaded picture only if it has a usable recorded digest. A match concerns that picture alone.
+
+## In-app help: the fields of the window
+
+The same text as the **How to use** panel, generated from `i18n/en.json` (section `help`): a test fails when the two differ.
+
+<!-- help:begin (generated from i18n help data: do not edit by hand) -->
+
+### RV PDFAuth - Review
+
+Look for signs of changes in PDFs. A finding cannot establish forgery, and a clean result cannot establish authenticity.
+
+1. Add files or folders, drop them here or use paths from a case registry.
+2. Choose one or two hashes. Check the comparison limits and output folder.
+3. Choose report languages and signing options. Turn off timestamping to work offline.
+4. Press Start review. Check warnings and open the report or review revisions.
+
+| Field (as shown) | What it means | Required? | What to enter | Invalid when |
+| --- | --- | --- | --- | --- |
+| **Interface language** | Changes the window and help language. | Optional (default: English) | English, Español, Français | - |
+| **Add files…** | Adds evidence files to the list. | Button | Select one or more files. | Duplicate paths are ignored. |
+| **Add folder…** | Adds a folder of evidence. | Button | Select a folder. | Duplicate paths are ignored. |
+| **…or type / paste a path and press Enter** | Stages one path. Press Enter to add it. | Optional (default: Empty) | File or folder | Blank paths are ignored. |
+| **Add path** | Adds the typed path after trimming spaces and outer double quotes. | Button | Click | Duplicate paths are ignored. |
+| **x** | Removes this row from the list. The file stays on disk. | Button | Click | - |
+| **Include subfolders** | Includes nested folders when scanning directories. | Optional (default: On) | Tick or clear | - |
+| **Case folder** | Links a shared case and fixes the output location. Clear to unlink. | Optional (default: Empty unless supplied at launch) | Folder path | A new case needs an ID. An existing case must pass its checks. |
+| **Browse…** | Selects the shared case folder. | Button | Click | - |
+| **Register the evidence with RV HashInv first** | Runs RV HashInv first to register evidence in the case. | Optional (default: Off) | Tick or clear | Needs a case folder, explicit inputs and a usable rv-hashinv. |
+| **2. Hash algorithms (choose 1 or 2)** | Hashes each readable input. The case may adjust the selection to share a registry algorithm. | Required | 1 or 2 (initially sha256) | Cannot clear the last or add a third. |
+| **md5** | Includes the md5 digest. | Optional (default: Off) | Tick or clear | Keep 1 or 2 selected. |
+| **sha1** | Includes the sha1 digest. | Optional (default: Off) | Tick or clear | Keep 1 or 2 selected. |
+| **sha256** | Includes the sha256 digest. | Optional (default: On) | Tick or clear | Keep 1 or 2 selected. |
+| **sha512** | Includes the sha512 digest. | Optional (default: Off) | Tick or clear | Keep 1 or 2 selected. |
+| **sha3-256** | Includes the sha3-256 digest. | Optional (default: Off) | Tick or clear | Keep 1 or 2 selected. |
+| **blake3** | Includes the blake3 digest. | Optional (default: Off) | Tick or clear | Keep 1 or 2 selected. |
+| **Extract each revision (revisions/rev-NN.pdf)** | Saves exact byte prefixes as revisions/rev-NN.pdf. | Optional (default: On) | Tick or clear | Only for multiple revisions with recoverable prefixes. |
+| **Object dump (objects.json)** | Writes the PDF object tree to objects.json. | Optional (default: On) | Tick or clear | - |
+| **Visual diff between revisions** | Compares consecutive revisions and saves pictures of changed pages. | Optional (default: On) | Tick or clear | Requires multiple revisions and successful PDFium rendering. |
+| **DPI** | Sets rendering resolution. | Optional (default: 110) | 72, 96, 110, 150, 200, 300 | Needs visual comparison enabled. |
+| **Page cap** | Limits common pages compared per pair. | Optional (default: 50) | 10, 25, 50, 100, 250, 500 | Needs visual comparison enabled. |
+| **Extract embedded files and images** | Saves available attachment and image streams in embedded/. | Optional (default: On) | Tick or clear | - |
+| **Timeout (s)** | Limits worker time per PDF in seconds. | Optional (default: 120) | 60, 120, 300, 600, 1800 | - |
+| **Memory (MB)** | Sets the worker memory limit per PDF in MB. | Optional (default: 2048) | 1024, 2048, 4096, 8192, 16384 | - |
+| **All items** | Requests individual reports for every result. | Optional (default: On) | Select | - |
+| **Flagged items only** | Skips individual reports unless a finding exceeds informational severity. Statistics still include all results. | Optional (default: Off) | Select | - |
+| **Extra fingerprint DB** | Adds editor fingerprints to the comparison. | Optional (default: Empty) | JSON (fingerprints export) | A missing file stops the run. Only a loaded database contributes fingerprints. |
+| **Browse…** | Selects an extra fingerprint database. | Button | JSON | The file must exist. |
+| **Report language** | Sets report languages independently of the window. | Optional (default: English) | English, Español, Français, All three (EN + ES + FR) | - |
+| **Output folder** | Sets the destination outside a case. A case supplies it automatically. | Required | Folder path (rakvor-out) | Cannot be blank outside a case. The destination must allow writing. |
+| **Browse…** | Selects the output folder outside a case. | Button | Click | - |
+| **Examiner** | Names the examiner in reports and the log. | Optional (default: Windows user, also if blank) | Name | - |
+| **Case ID** | Identifies the case in reports. | Optional (default: Empty (needed only to create a case)) | CASE-2026-014 | If supplied, must match the existing case. |
+| **Custody form** | Selects the custody form. An existing case sets its jurisdiction. | Optional (default: Colombia (Fiscalía)) | Colombia (Fiscalía), France (scellé) | - |
+| **Trusted timestamp** | Requests an RFC 3161 timestamp for the current audit head before statistics. Sends a digest over the network. | Optional (default: On) | Tick or clear | Failure produces a warning. |
+| **Trusted timestamp** | Sets the timestamp server address. | Optional (default: http://timestamp.digicert.com) | URL RFC 3161 | Only active when timestamping is enabled. |
+| **Signing certificate (.p12/.pfx)** | Selects a certificate and private key to sign PDF reports. | Optional (default: Empty) | PKCS#12 (.p12, .pfx) | A missing or unreadable certificate stops the run. |
+| **Browse…** | Chooses the signing file. | Button | .p12, .pfx | The file must exist. |
+| **Certificate password** | Unlocks the signing file. The password is masked and excluded from the log. | Optional (default: Empty) | PKCS#12 password | A wrong password stops certificate loading. |
+| **Start review** | Starts the review with the displayed settings. | Button | Click | Add evidence or choose a case. Without inputs the case registry supplies paths unless intake is on. |
+| **Cancel** | Requests a stop. Intake may be terminated. PDFAuth checks between files and during hashing. | Button | Click | Only during a run. A worker may finish first. Reports may be partial. |
+| **Evidence IDs** | Shows or hides registry IDs and comparison results. | Button | Click | Only with case results. |
+| **Open report** | Opens statistics.LANG.html in the first report language. | Button | Click | Needs run results. |
+| **Open log folder** | Opens the log folder for this run. | Button | Click | Needs run results. |
+| **Open hash report** | Opens HashInv statistics.LANG.html for the selected language (EN for the all option), or the folder if missing. | Button | Click | Needs an intake report folder. |
+| **Review revisions** | Opens the revision viewer for this row. | Button | Click | Requires multiple revisions or a revision pair. |
+| **Warnings** | Shows or hides run warnings. | Button | Click | Only when warnings exist. |
+
+What it writes and shows:
+
+- Under the output folder: logs/RUN-ID/ and reports/RUN-ID/. In a case: logs/ and reports/ under runs/rv-pdfauth/RUN-ID/.
+- PDF analysis applies to files named with a .pdf extension or starting with %PDF-. In a case, successfully hashed items are checked against the registry when a match can be located.
+- The log folder contains audit.jsonl and its unverified human-readable copy audit.log. A successful timestamp adds timestamp-NNNNN.tsr and .json.
+- audit.jsonl records hashes of environment.json and hashes.csv in the log folder, generated reports and successfully hashed analysis files.
+- Reports include statistics.json and statistics.LANG.html/.pdf. Individual reports under items/NNNNN-name/ include technical.json, summary.json, custody.json and their .LANG.html/.pdf versions. Custody uses ES and EN for Colombia, FR and EN for France.
+- A passing chain check found no edited, deleted or reordered entry. Detecting truncation or a full rewrite needs an outside anchor.
+
+### Revision viewer
+
+Compare saved revisions and read the limits of each finding.
+
+1. Choose a file and a pair, or click a timeline card after the first.
+2. Select a page. On a picture, use the wheel to zoom and drag to pan both halves.
+3. Check the image digest status and findings before returning to results.
+
+| Field (as shown) | What it means | Required? | What to enter | Invalid when |
+| --- | --- | --- | --- | --- |
+| **Interface language** | Changes the window and help language. | Optional (default: English) | English, Español, Français | - |
+| **Back to results** | Returns to the result list. | Button | Click | - |
+| **Item** | Selects a file with revisions to compare. | Optional (default: Selected row) | Select | - |
+| **Revisions** | Selects consecutive revisions. | Optional (default: First changed, otherwise first available) | Select | - |
+| **Page** | Selects a compared page. Selection resets zoom and pan. | Optional (default: First changed page or first available) | Select | Empty when no pages were compared. |
+| **-** | Divides the shared zoom by 1.25. | Button | Click | Minimum 50% |
+| **+** | Multiplies the shared zoom by 1.25. | Button | Click | Maximum 1600% |
+| **Fit** | Centers both halves at 100% of the fitted size. | Button | Click | - |
+| **Timeline** | Selects the pair ending at this revision. | Button | Click a card. | The first card has no previous revision. |
+| **Previous** | Inspect the earlier revision. Both views move together. | Optional (default: Centered at fit) | Wheel to zoom, drag to pan, double-click to fit. | Requires a loaded two-panel picture. |
+| **Current** | Inspect the later revision. Both views move together. | Optional (default: Centered at fit) | Wheel to zoom, drag to pan, double-click to fit. | Requires a loaded two-panel picture. |
+
+What it writes and shows:
+
+- Viewing writes no report. A changed page may have a visual/rev-NN-vs-NN-page-NNN.png in the item folder.
+- The viewer compares a loaded picture only if it has a usable recorded digest. A match concerns that picture alone.
+
+The evidence is never modified: Rakvor tools only read it. Every result is a signal, not a verdict: it says what was observed, not what it proves.
+<!-- help:end -->
 
 ## Task 1: Analyse a PDF or a folder
 
@@ -204,9 +309,9 @@ belongs to another case or an unknown evidence id.
 
 **What it writes:** nothing. It only reads.
 
-**How to read the result:** `OK` (exit code 0) means that no entry was edited, deleted or re-ordered, that each
-timestamp token matches, and that each report, revision, picture, `hashes.csv` and `environment.json` still has the
-digest the log recorded. `BROKEN` (exit code 3) lists one problem per line. Exit code 1 means that the log or the
+**How to read the result:** `OK` (exit code 0) means the checks passed. A passing chain check found no edited, deleted or reordered entry. Detecting truncation or a full rewrite needs an outside anchor.
+Checked timestamp tokens and output hashes matched their records. The readable copy audit.log is not verified.
+`BROKEN` (exit code 3) lists one problem per line. Exit code 1 means that the log or the
 `--tsa-ca` file cannot be read. Revocation of the TSA certificate is never checked.
 
 ## Task 4: Verify a whole case
@@ -226,8 +331,8 @@ digest the log recorded. `BROKEN` (exit code 3) lists one problem per line. Exit
 
 **What it writes:** nothing. It only reads.
 
-**How to read the result:** `OK` (exit code 0) means that the case log, the registry, every run's audit log (of
-every Rakvor tool) and the runs' recorded outputs are intact. Warnings (for example a run still in progress) are
+**How to read the result:** `OK` (exit code 0) means no check failed on the case log, registry, run logs or recorded outputs.
+Warnings (for example a run still in progress) are
 printed but do not fail the check. `BROKEN` (exit code 3) lists each failed check. Exit code 1 means that the folder
 is not a case folder (no `case.json`).
 
@@ -318,7 +423,7 @@ file that already exists; exit code 2 a usage error (unknown category, missing `
 
 | Code | Meaning | Returned by |
 | --- | --- | --- |
-| 0 | Completed; no high-severity finding (verification commands: everything checked is intact). | every command |
+| 0 | Completed; no high-severity finding (verification commands: no check failed). | every command |
 | 1 | Runtime error: input not found, output not writable, case log locked, wrong certificate password, missing `--fingerprints-db` file, TSA unreachable (`timestamp` only; `analyze` shows `timestamp: pending` and goes on), not a case folder, a failed self-test, a fingerprint file that is not a PDF or an export file that exists, or an update check that could not be made. | `analyze`, `verify-log`, `verify-case`, `timestamp`, `self-test`, `fingerprints`, `update-check` |
 | 2 | Usage error: unknown option, bad value, more than two algorithms, case folder of another case, unknown evidence id, unknown fingerprint category. | every command (unknown option); `analyze`, `fingerprints learn` |
 | 3 | At least one high-severity finding, a broken log, a failed case check, or (for `update-check`) a newer release. | `analyze`, `verify-log`, `verify-case`, `timestamp`, `update-check` |

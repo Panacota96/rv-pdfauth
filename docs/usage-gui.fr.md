@@ -8,6 +8,31 @@ sans pilote graphique (rendu logiciel, aucun code GPU propre).
 
 ![Fenêtre principale après l'analyse des éléments d'exemple](images/gui-main.png)
 
+## Mode d'emploi (aide intégrée)
+
+Le bouton **Mode d'emploi** (barre du haut, à droite) ouvre un panneau au-dessus de la fenêtre : à quoi elle sert, les
+étapes dans l'ordre, un tableau de chaque champ et bouton (son libellé tel qu'affiché, ce qu'il signifie, s'il est
+obligatoire et, s'il est facultatif, sa valeur par défaut, quoi saisir, ce qui le rend invalide), ce que l'exécution
+écrit et où, et le chemin du guide complet dans le dossier d'installation (`docs\quick-guide.fr.md`, dans la langue de
+l'interface). **Fermer** ou Échap le ferme. Dans le formulaire, les champs obligatoires se terminent par ` *`, et le
+survol d'un champ affiche la même signification. L'ouverture et la fermeture du panneau sont consignées avec vos
+autres choix (`ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed`). Le même texte, généré depuis les mêmes
+données, est dans [quick-guide.fr.md](quick-guide.fr.md) (« Aide intégrée »).
+
+```mermaid
+flowchart LR
+    B["Mode d'emploi<br/>(barre du haut)"] --> P["Panneau d'aide"]
+    P --> S["à quoi elle sert · étapes"]
+    P --> F["tableau des champs<br/>libellé · sens · obligatoire/défaut · saisie · invalide si"]
+    P --> O["sorties<br/>journaux + rapports ou runs/rv-pdfauth/RUN-ID"]
+    P --> G["docs\quick-guide*.md<br/>dans le dossier d'installation"]
+    D[("i18n/LANG.json<br/>section help")] --> P
+    D --> Q["tableaux du guide rapide<br/>(générés, testés)"]
+    D --> T["texte au survol et * sur<br/>les champs obligatoires"]
+```
+
+Le panneau s'ouvre sur l'écran actuel. Vous pouvez passer de l'aide de l'examen à celle de la visionneuse sans quitter votre travail.
+
 ## Déroulement
 
 ```mermaid
@@ -18,7 +43,7 @@ flowchart TD
     C["4 · Rapports + 5 · Confiance<br/>langue · dossier de sortie · expert · référence · horodatage · certificat"] --> D
     D["Lancer l'analyse"] --> E{"En cours"}
     E -->|barre de progression, écoulé, restant| E
-    E -->|Annuler| F["Rapports partiels + run_cancelled dans le journal"]
+    E -->|Annuler| F["Arrêt demandé"]
     E -->|terminé| G["Tableau des résultats · Ouvrir le rapport · Ouvrir le dossier des journaux"]
     G -->|Examiner les révisions| V["Visionneuse de révisions<br/>chronologie · précédente | actuelle · constats"]
     V -->|Retour aux résultats| G
@@ -34,7 +59,7 @@ flowchart TD
 | **4. Rapports** | Langue (English, Español, Français, ou les trois), dossier de sortie, nom de l'expert (par défaut votre utilisateur Windows), référence du dossier facultative. |
 | **5. Confiance** | *Horodatage de confiance* (activé par défaut ; adresse de la TSA modifiable), *Certificate…* pour choisir votre `.p12`/`.pfx` et son mot de passe (gardé en mémoire seulement, jamais journalisé) afin de signer chaque PDF, et *Fiche de possession* (Colombie / France). |
 | **Langue de l'interface** | Sélecteur en haut à droite : English, Español, Français. Change immédiatement tous les libellés ; indépendant de la langue des rapports. |
-| **Lancer l'analyse / Annuler** | Lancer est actif dès qu'un élément est ajouté. Pendant une exécution, les réglages sont verrouillés et le bouton devient *Annuler*. |
+| **Lancer l'analyse / Annuler** | Ajoutez des preuves ou choisissez une affaire. Sans entrées, le registre fournit les chemins sauf si la collecte est activée. Hors affaire, indiquez le dossier de sortie. La destination doit permettre l'écriture. Demande un arrêt. La collecte peut être interrompue. PDFAuth vérifie la demande entre les fichiers et pendant le calcul des empreintes. |
 | **Progression** | Barre selon les octets traités, `fichiers traités / total`, temps écoulé (toujours en mouvement) et temps restant estimé. Le fichier en cours de lecture s'affiche en dessous. |
 | **Résultat** | Nombre par gravité, **Ouvrir le rapport** (page des statistiques dans votre langue), **Ouvrir le dossier des journaux** et le tableau **Résultats** : une ligne par fichier avec son état, le nombre de constatations (et la gravité la plus élevée) et le nombre de révisions. **Examiner les révisions** est actif pour les fichiers de deux révisions ou plus. |
 
@@ -69,7 +94,7 @@ elle-même : les données de révision et les constatations renvoyées par le mo
 | **Fichier / Révisions / Page** | Choisissez le fichier, la paire de révisions (`Rév r-1 vs r`, marquée *modifiée* ou *aucun changement visuel*) et la page (les pages modifiées indiquent la part de pixels modifiés). Ouvrir un fichier saute à sa première paire avec une modification et à la première page modifiée de cette paire. |
 | **Chronologie** | Une carte par révision : date (Info ModDate, sinon CreationDate, sinon XMP), producteur, temps depuis la révision précédente (en rouge quand une révision est datée *avant* la précédente), signature, et pastilles des constatations rattachées à cette révision, colorées selon la gravité. La paire sélectionnée est encadrée ; cliquez sur une carte pour la comparer à la révision précédente. |
 | **Précédente / Actuelle** | Les deux moitiés de l'image de différences côte à côte, les zones modifiées entourées en violet par le moteur et surlignées en cyan par la visionneuse. La molette zoome sous le pointeur, le glisser déplace, le double-clic (ou **Ajuster**) réinitialise ; les deux moitiés bougent toujours ensemble. **–** / **+** zooment par paliers (de 50 % à 1600 % de « ajuster »). |
-| **Contrôle d'empreinte** | Avant d'afficher une image, la visionneuse en calcule l'empreinte et la compare à celle écrite dans le journal d'audit pendant l'exécution : vert *correspond*, rouge *NE correspond PAS* (le fichier a été modifié après l'exécution). |
+| **Contrôle d'empreinte** | La visionneuse compare une image chargée uniquement si une empreinte enregistrée est utilisable. La correspondance concerne cette seule image. |
 | **Constats pour ce fichier** | Toutes les constatations du fichier, les plus graves d'abord, avec ce qu'elles **montrent** et ce qu'elles **ne prouvent pas**, dans la langue de l'interface. |
 
 Quand la comparaison visuelle n'a pas été faite (PDFium absent, option désactivée), la visionneuse affiche quand même
@@ -113,7 +138,10 @@ d'audit, chacun avec l'heure à laquelle il a eu lieu (`at_utc`) :
 | Options | `ui_extract_revisions_changed`, `ui_visual_diff_changed`, `ui_dpi_changed`, `ui_max_pages_changed`, `ui_objects_dump_changed`, `ui_extract_embedded_changed`, `ui_worker_timeout_changed`, `ui_worker_memory_changed`, `ui_fingerprints_db_changed`, `ui_item_reports_changed` |
 | Ouverte par RV Hub avec `--case-dir` | `ui_case_dir_from_launcher`, `ui_case_dir_changed` (ou `ui_launch_argument_ignored`) |
 | Appuyer sur Lancer | `ui_start_clicked` (réglages finaux, toutes les options comprises) |
-| Appuyer sur Annuler | `item_cancelled`, `run_cancelled` |
+| Ouvrir l'aide, changer de page, demander le guide ou fermer l'aide | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
+| Annulation détectée pendant le calcul des empreintes ou entre les fichiers | `item_cancelled` (pendant le calcul), `run_cancelled` |
+
+Les événements d'aide restent en mémoire jusqu'au lancement du traitement suivant. Fermer l'application avant ce lancement les efface.
 
 Les erreurs pendant l'exécution apparaissent sous **Avertissements** et dans le journal comme `item_error`.
 Les messages de validation affichés *avant* une exécution (par ex. « Add at least one file or folder », une base

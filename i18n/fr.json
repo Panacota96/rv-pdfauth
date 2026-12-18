@@ -543,6 +543,492 @@
     "intake_hint": "(inventaire des empreintes et registre des preuves par l'outil d'entrée)",
     "intake_not_found": "rv-hashinv introuvable (survoler pour les détails)",
     "intake_progress": "Entrée (RV HashInv)",
-    "open_hash_report": "Ouvrir le rapport d'empreintes"
+    "open_hash_report": "Ouvrir le rapport d'empreintes",
+    "remove_mark": "x",
+    "zoom_out": "-",
+    "zoom_in": "+",
+    "md5": "md5",
+    "sha1": "sha1",
+    "sha256": "sha256",
+    "sha512": "sha512",
+    "sha3_256": "sha3-256",
+    "blake3": "blake3"
+  },
+  "help": {
+    "panel": {
+      "open": "Mode d'emploi",
+      "open_tip": "Aide de cet écran : à quoi il sert, les étapes, chaque champ (obligatoire ou facultatif) et ce qu'il écrit.",
+      "title": "Mode d'emploi",
+      "close": "Fermer",
+      "screens": "Écran :",
+      "purpose": "À quoi sert cet écran",
+      "steps": "Étapes",
+      "fields": "Champs et boutons",
+      "required_note": "Les champs marqués * sont obligatoires. Survolez un champ de la fenêtre pour voir ce qu'il signifie.",
+      "col_field": "Champ (tel qu'affiché)",
+      "col_meaning": "Ce qu'il signifie",
+      "col_required": "Obligatoire ?",
+      "col_input": "Quoi saisir",
+      "col_validation": "Invalide si",
+      "yes": "Obligatoire",
+      "no": "Facultatif",
+      "button": "Bouton",
+      "default": "par défaut : %{value}",
+      "outputs": "Ce qu'il écrit et affiche",
+      "read_only": "Les éléments de preuve ne sont jamais modifiés : les outils Rakvor les lisent seulement. Chaque résultat est un signal, pas un verdict : il dit ce qui a été observé, pas ce que cela prouve.",
+      "guide": "Guide complet (français)",
+      "guide_file": "quick-guide.fr.md",
+      "guide_open": "Ouvrir le guide",
+      "guide_missing": "Introuvable à côté de ce programme (copie portable ou version de développement) : voir docs/quick-guide.fr.md dans le zip de la version ou le dépôt.",
+      "escape": "La touche Échap ferme aussi ce panneau."
+    },
+    "main": {
+      "title": "RV PDFAuth - Examen",
+      "purpose": "Recherchez des indices de modification des PDF. Un constat ne prouve pas une falsification et son absence ne prouve pas l'authenticité.",
+      "steps": [
+        "Ajoutez des fichiers ou dossiers, déposez-les ici ou utilisez les chemins du registre d'une affaire.",
+        "Choisissez une ou deux empreintes. Vérifiez les limites de comparaison et le dossier de sortie.",
+        "Choisissez les langues des rapports et les options de signature. Désactivez l'horodatage pour travailler hors ligne.",
+        "Cliquez sur Lancer l'analyse. Vérifiez les avertissements et ouvrez le rapport ou examinez les révisions."
+      ],
+      "outputs": [
+        "Dans le dossier de sortie : logs/RUN-ID/ et reports/RUN-ID/. Pour une affaire : logs/ et reports/ sous runs/rv-pdfauth/RUN-ID/.",
+        "L'analyse PDF concerne les fichiers avec extension .pdf ou commençant par %PDF-. Dans une affaire, les éléments dont l'empreinte a été calculée sont comparés au registre si une entrée est trouvée.",
+        "Le dossier des journaux contient audit.jsonl et sa copie lisible non vérifiée audit.log. Un horodatage réussi ajoute timestamp-NNNNN.tsr et .json.",
+        "audit.jsonl consigne les empreintes de environment.json et hashes.csv du dossier des journaux, des rapports produits et des fichiers d'analyse dont le calcul a réussi.",
+        "Les rapports comprennent statistics.json et statistics.LANG.html/.pdf. Les rapports individuels sous items/NNNNN-nom/ comprennent technical.json, summary.json, custody.json et leurs versions .LANG.html/.pdf. La garde utilise ES et EN pour la Colombie, FR et EN pour la France.",
+        "Une vérification réussie de la chaîne n'a trouvé aucune entrée modifiée, supprimée ou réordonnée. Détecter une troncature ou une réécriture complète exige une référence externe."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Change la langue de la fenêtre et de l'aide.",
+          "input": "English, Español, Français",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "add_files": {
+          "meaning": "Ajoute des fichiers à la liste des preuves.",
+          "input": "Choisissez un ou plusieurs fichiers.",
+          "required": "button",
+          "default": "",
+          "validation": "Les chemins en double sont ignorés."
+        },
+        "add_folder": {
+          "meaning": "Ajoute un dossier de preuves.",
+          "input": "Choisissez un dossier.",
+          "required": "button",
+          "default": "",
+          "validation": "Les chemins en double sont ignorés."
+        },
+        "path_hint": {
+          "meaning": "Prépare un chemin. Appuyez sur Entrée pour l'ajouter.",
+          "input": "Fichier ou dossier",
+          "required": "no",
+          "default": "Vide",
+          "validation": "Les chemins vides sont ignorés."
+        },
+        "add_path": {
+          "meaning": "Ajoute le chemin sans espaces ni guillemets doubles extérieurs.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Les chemins en double sont ignorés."
+        },
+        "remove_input": {
+          "meaning": "Retire cette ligne de la liste. Le fichier reste sur le disque.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "subfolders": {
+          "meaning": "Inclut les sous-dossiers lors du parcours des dossiers.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Activé",
+          "validation": ""
+        },
+        "case_dir": {
+          "meaning": "Associe une affaire partagée et fixe la destination. Effacez le chemin pour la dissocier.",
+          "input": "Chemin du dossier",
+          "required": "no",
+          "default": "Vide sauf si fourni au lancement",
+          "validation": "Une nouvelle affaire exige un identifiant. Une affaire existante doit passer les contrôles."
+        },
+        "browse_case": {
+          "meaning": "Choisit le dossier partagé de l'affaire.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "intake_hashinv": {
+          "meaning": "Lance RV HashInv en premier pour enregistrer les preuves de l'affaire.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": "Exige un dossier d'affaire, des entrées explicites et un exécutable rv-hashinv utilisable."
+        },
+        "hashes": {
+          "meaning": "Calcule les empreintes des entrées lisibles. L'affaire peut adapter le choix pour partager un algorithme avec le registre.",
+          "input": "1 ou 2 (sha256 au départ)",
+          "required": "yes",
+          "default": "sha256",
+          "validation": "Impossible de retirer le dernier ou d'en ajouter un troisième."
+        },
+        "md5": {
+          "meaning": "Inclut l'empreinte md5.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": "Gardez 1 ou 2 choix."
+        },
+        "sha1": {
+          "meaning": "Inclut l'empreinte sha1.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": "Gardez 1 ou 2 choix."
+        },
+        "sha256": {
+          "meaning": "Inclut l'empreinte sha256.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Activé",
+          "validation": "Gardez 1 ou 2 choix."
+        },
+        "sha512": {
+          "meaning": "Inclut l'empreinte sha512.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": "Gardez 1 ou 2 choix."
+        },
+        "sha3_256": {
+          "meaning": "Inclut l'empreinte sha3-256.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": "Gardez 1 ou 2 choix."
+        },
+        "blake3": {
+          "meaning": "Inclut l'empreinte blake3.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": "Gardez 1 ou 2 choix."
+        },
+        "opt_revisions": {
+          "meaning": "Enregistre les préfixes exacts en octets dans revisions/rev-NN.pdf.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Activé",
+          "validation": "Seulement pour plusieurs révisions avec préfixes récupérables."
+        },
+        "opt_objects": {
+          "meaning": "Écrit l'arbre des objets PDF dans objects.json.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Activé",
+          "validation": ""
+        },
+        "opt_visual": {
+          "meaning": "Compare les révisions consécutives et enregistre les images des pages modifiées.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Activé",
+          "validation": "Exige plusieurs révisions et un rendu réussi avec PDFium."
+        },
+        "opt_dpi": {
+          "meaning": "Règle la résolution du rendu.",
+          "input": "72, 96, 110, 150, 200, 300",
+          "required": "no",
+          "default": "110",
+          "validation": "Exige la comparaison visuelle."
+        },
+        "opt_max_pages": {
+          "meaning": "Limite les pages communes comparées par paire.",
+          "input": "10, 25, 50, 100, 250, 500",
+          "required": "no",
+          "default": "50",
+          "validation": "Exige la comparaison visuelle."
+        },
+        "opt_embedded": {
+          "meaning": "Enregistre les flux disponibles des pièces jointes et images dans embedded/.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Activé",
+          "validation": ""
+        },
+        "opt_timeout": {
+          "meaning": "Limite la durée du traitement par PDF en secondes.",
+          "input": "60, 120, 300, 600, 1800",
+          "required": "no",
+          "default": "120",
+          "validation": ""
+        },
+        "opt_memory": {
+          "meaning": "Fixe la limite de mémoire par PDF en Mo.",
+          "input": "1024, 2048, 4096, 8192, 16384",
+          "required": "no",
+          "default": "2048",
+          "validation": ""
+        },
+        "opt_reports_all": {
+          "meaning": "Demande des rapports individuels pour chaque résultat.",
+          "input": "Sélectionner",
+          "required": "no",
+          "default": "Activé",
+          "validation": ""
+        },
+        "opt_reports_flagged": {
+          "meaning": "Omet les rapports individuels sans constat de niveau supérieur à informatif. Les statistiques incluent tous les résultats.",
+          "input": "Sélectionner",
+          "required": "no",
+          "default": "Désactivé",
+          "validation": ""
+        },
+        "opt_fp_db": {
+          "meaning": "Ajoute des empreintes d'éditeurs à la comparaison.",
+          "input": "JSON (fingerprints export)",
+          "required": "no",
+          "default": "Vide",
+          "validation": "Un fichier absent arrête le traitement. Seule une base chargée fournit des empreintes."
+        },
+        "browse_fp": {
+          "meaning": "Choisit une base supplémentaire d'empreintes.",
+          "input": "JSON",
+          "required": "button",
+          "default": "",
+          "validation": "Le fichier doit exister."
+        },
+        "report_lang": {
+          "meaning": "Choisit les langues des rapports indépendamment de la fenêtre.",
+          "input": "English, Español, Français, Les trois (EN + ES + FR)",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "out_dir": {
+          "meaning": "Fixe la destination hors affaire. Une affaire la définit automatiquement.",
+          "input": "Chemin du dossier (rakvor-out)",
+          "required": "yes",
+          "default": "rakvor-out",
+          "validation": "Ne peut être vide hors affaire. La destination doit permettre l'écriture."
+        },
+        "browse_out": {
+          "meaning": "Choisit le dossier de sortie hors affaire.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "examiner": {
+          "meaning": "Identifie l'examinateur dans les rapports et le journal.",
+          "input": "Nom",
+          "required": "no",
+          "default": "Utilisateur Windows, même si le champ est vide",
+          "validation": ""
+        },
+        "case": {
+          "meaning": "Identifie l'affaire dans les rapports.",
+          "input": "CASE-2026-014",
+          "required": "no",
+          "default": "Vide (requis uniquement pour créer une affaire)",
+          "validation": "Si fourni, doit correspondre à l'affaire existante."
+        },
+        "jurisdiction": {
+          "meaning": "Choisit le formulaire de garde. Une affaire existante fixe sa juridiction.",
+          "input": "Colombie (Fiscalía), France (scellé)",
+          "required": "no",
+          "default": "Colombie (Fiscalía)",
+          "validation": ""
+        },
+        "tsa": {
+          "meaning": "Demande un horodatage RFC 3161 de la tête du journal avant les statistiques. Envoie une empreinte par le réseau.",
+          "input": "Cocher ou décocher",
+          "required": "no",
+          "default": "Activé",
+          "validation": "Un échec produit un avertissement."
+        },
+        "tsa_url": {
+          "meaning": "Définit l'adresse du serveur d'horodatage.",
+          "input": "URL RFC 3161",
+          "required": "no",
+          "default": "http://timestamp.digicert.com",
+          "validation": "Actif uniquement si l'horodatage est activé."
+        },
+        "sign_cert": {
+          "meaning": "Indique le certificat et la clé privée pour signer les rapports PDF.",
+          "input": "PKCS#12 (.p12, .pfx)",
+          "required": "no",
+          "default": "Vide",
+          "validation": "Un certificat absent ou illisible arrête le traitement."
+        },
+        "browse_cert": {
+          "meaning": "Choisit le fichier de signature.",
+          "input": ".p12, .pfx",
+          "required": "button",
+          "default": "",
+          "validation": "Le fichier doit exister."
+        },
+        "sign_pass": {
+          "meaning": "Déverrouille le fichier de signature. Le mot de passe est masqué et exclu du journal.",
+          "input": "Mot de passe PKCS#12",
+          "required": "no",
+          "default": "Vide",
+          "validation": "Un mot de passe incorrect empêche le chargement du certificat."
+        },
+        "start": {
+          "meaning": "Lance l'examen avec les réglages affichés.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Ajoutez des preuves ou choisissez une affaire. Sans entrées, le registre fournit les chemins sauf si la collecte est activée."
+        },
+        "cancel": {
+          "meaning": "Demande un arrêt. La collecte peut être interrompue. PDFAuth vérifie la demande entre les fichiers et pendant le calcul des empreintes.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Uniquement en cours de traitement. Un processus peut finir avant l'arrêt. Les rapports peuvent être partiels."
+        },
+        "evidence_ids": {
+          "meaning": "Affiche ou masque les identifiants du registre et les résultats de comparaison.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Uniquement avec des résultats d'affaire."
+        },
+        "open_report": {
+          "meaning": "Ouvre statistics.LANG.html dans la première langue des rapports.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Exige des résultats."
+        },
+        "open_logs": {
+          "meaning": "Ouvre le dossier des journaux de ce traitement.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Exige des résultats."
+        },
+        "open_hash_report": {
+          "meaning": "Ouvre statistics.LANG.html de HashInv dans la langue choisie (EN pour le choix multilingue) ou le dossier si absent.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Exige un dossier de rapports de collecte."
+        },
+        "review": {
+          "meaning": "Ouvre la visionneuse des révisions pour cette ligne.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Exige plusieurs révisions ou une paire de révisions."
+        },
+        "warnings": {
+          "meaning": "Affiche ou masque les avertissements.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Uniquement en présence d'avertissements."
+        }
+      }
+    },
+    "viewer": {
+      "title": "Visionneuse de révisions",
+      "purpose": "Comparez les révisions enregistrées et consultez les limites de chaque constat.",
+      "steps": [
+        "Choisissez un fichier et une paire ou cliquez sur une fiche après la première.",
+        "Choisissez une page. Sur une image, utilisez la molette pour zoomer et faites glisser les deux moitiés.",
+        "Vérifiez l'état de l'empreinte de l'image et les constats avant de revenir aux résultats."
+      ],
+      "outputs": [
+        "La consultation ne produit aucun rapport. Une page modifiée peut avoir un fichier visual/rev-NN-vs-NN-page-NNN.png dans le dossier de l'élément.",
+        "La visionneuse compare une image chargée uniquement si une empreinte enregistrée est utilisable. La correspondance concerne cette seule image."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Change la langue de la fenêtre et de l'aide.",
+          "input": "English, Español, Français",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "back": {
+          "meaning": "Revient à la liste des résultats.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "item": {
+          "meaning": "Choisit un fichier avec des révisions à comparer.",
+          "input": "Sélectionner",
+          "required": "no",
+          "default": "Ligne sélectionnée",
+          "validation": ""
+        },
+        "pair": {
+          "meaning": "Choisit des révisions consécutives.",
+          "input": "Sélectionner",
+          "required": "no",
+          "default": "Première paire modifiée ou première disponible",
+          "validation": ""
+        },
+        "page": {
+          "meaning": "Choisit une page comparée. Le zoom et le décalage sont réinitialisés.",
+          "input": "Sélectionner",
+          "required": "no",
+          "default": "Première page modifiée ou première disponible",
+          "validation": "Vide si aucune page n'a été comparée."
+        },
+        "zoom_out": {
+          "meaning": "Divise le zoom commun par 1,25.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Minimum 50 %"
+        },
+        "zoom_in": {
+          "meaning": "Multiplie le zoom commun par 1,25.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": "Maximum 1600 %"
+        },
+        "fit": {
+          "meaning": "Centre les deux moitiés à 100 % de la taille ajustée.",
+          "input": "Cliquer",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "timeline": {
+          "meaning": "Choisit la paire se terminant par cette révision.",
+          "input": "Cliquez sur une fiche.",
+          "required": "button",
+          "default": "",
+          "validation": "La première fiche n'a pas de révision précédente."
+        },
+        "previous": {
+          "meaning": "Examinez la révision précédente. Les deux vues se déplacent ensemble.",
+          "input": "Molette pour zoomer, glisser pour déplacer, double-clic pour ajuster.",
+          "required": "no",
+          "default": "Centrée et ajustée",
+          "validation": "Exige une image chargée à deux volets."
+        },
+        "current": {
+          "meaning": "Examinez la révision suivante. Les deux vues se déplacent ensemble.",
+          "input": "Molette pour zoomer, glisser pour déplacer, double-clic pour ajuster.",
+          "required": "no",
+          "default": "Centrée et ajustée",
+          "validation": "Exige une image chargée à deux volets."
+        }
+      }
+    }
   }
 }

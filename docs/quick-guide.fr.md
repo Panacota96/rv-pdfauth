@@ -97,7 +97,7 @@ Recherchez des indices de modification des PDF. Un constat ne prouve pas une fal
 
 1. Ajoutez des fichiers ou dossiers, déposez-les ici ou utilisez les chemins du registre d'une affaire.
 2. Choisissez une ou deux empreintes. Vérifiez les limites de comparaison et le dossier de sortie.
-3. Choisissez les langues des rapports et les options de signature. Désactivez l'horodatage pour travailler hors ligne.
+3. Choisissez les langues des rapports et les options de signature. Décocher l'option d'horodatage évite uniquement la demande d'horodatage. Pour éviter aussi la recherche de mises à jour, définissez RV_NO_UPDATE_CHECK=1 avant de lancer l'application.
 4. Cliquez sur Lancer l'analyse. Vérifiez les avertissements et ouvrez le rapport ou examinez les révisions.
 
 | Champ (tel qu'affiché) | Ce qu'il signifie | Obligatoire ? | Quoi saisir | Invalide si |

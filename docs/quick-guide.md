@@ -92,7 +92,7 @@ Look for signs of changes in PDFs. A finding cannot establish forgery, and a cle
 
 1. Add files or folders, drop them here or use paths from a case registry.
 2. Choose one or two hashes. Check the comparison limits and output folder.
-3. Choose report languages and signing options. Turn off timestamping to work offline.
+3. Choose report languages and signing options. Clearing the timestamp option stops only the timestamp request. To skip the update check too, set RV_NO_UPDATE_CHECK=1 before starting the app.
 4. Press Start review. Check warnings and open the report or review revisions.
 
 | Field (as shown) | What it means | Required? | What to enter | Invalid when |

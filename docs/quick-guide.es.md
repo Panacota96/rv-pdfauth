@@ -96,7 +96,7 @@ Busque indicios de cambios en PDF. Un hallazgo no demuestra falsificación ni su
 
 1. Añada archivos o carpetas, arrástrelos aquí o use rutas del registro de un caso.
 2. Elija uno o dos hashes. Revise los límites de comparación y la carpeta de salida.
-3. Elija los idiomas de informe y la firma. Desactive el sellado para trabajar sin conexión.
+3. Elija los idiomas de informe y la firma. Desmarcar el sellado solo evita la solicitud del sello. Para evitar también la búsqueda de actualizaciones, defina RV_NO_UPDATE_CHECK=1 antes de iniciar la aplicación.
 4. Pulse Iniciar revisión. Revise los avisos y abra el informe o examine las revisiones.
 
 | Campo (como se ve) | Qué significa | ¿Obligatorio? | Qué escribir | No es válido si |

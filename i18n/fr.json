@@ -588,7 +588,7 @@
       "steps": [
         "Ajoutez des fichiers ou dossiers, déposez-les ici ou utilisez les chemins du registre d'une affaire.",
         "Choisissez une ou deux empreintes. Vérifiez les limites de comparaison et le dossier de sortie.",
-        "Choisissez les langues des rapports et les options de signature. Désactivez l'horodatage pour travailler hors ligne.",
+        "Choisissez les langues des rapports et les options de signature. Décocher l'option d'horodatage évite uniquement la demande d'horodatage. Pour éviter aussi la recherche de mises à jour, définissez RV_NO_UPDATE_CHECK=1 avant de lancer l'application.",
         "Cliquez sur Lancer l'analyse. Vérifiez les avertissements et ouvrez le rapport ou examinez les révisions."
       ],
       "outputs": [

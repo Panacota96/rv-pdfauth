@@ -69,6 +69,7 @@ struct ViewerTexture {
 
 pub struct HashInvApp {
     state: GuiState,
+    help: crate::help::Help,
     rx: Option<Receiver<Msg>>,
     cancel: Arc<AtomicBool>,
     started: Option<Instant>,
@@ -85,14 +86,14 @@ fn preset_combo<T: Copy + PartialEq + Ord + std::fmt::Display>(
     id: &str,
     current: T,
     presets: &[T],
-) -> Option<T> {
+) -> (egui::Response, Option<T>) {
     let mut values: Vec<T> = presets.to_vec();
     if !values.contains(&current) {
         values.push(current);
         values.sort();
     }
     let mut picked = None;
-    egui::ComboBox::from_id_salt(id)
+    let r = egui::ComboBox::from_id_salt(id)
         .selected_text(current.to_string())
         .width(70.0)
         .show_ui(ui, |ui| {
@@ -102,7 +103,7 @@ fn preset_combo<T: Copy + PartialEq + Ord + std::fmt::Display>(
                 }
             }
         });
-    picked
+    (r.response, picked)
 }
 
 /// Applies the Rakvor dark theme.
@@ -130,6 +131,10 @@ impl HashInvApp {
     pub fn new() -> Self {
         HashInvApp {
             state: GuiState::default(),
+            help: crate::help::Help::new(
+                |l| rv_pdfauth_core::i18n::catalog(l).root(),
+                crate::help_fields::SCREENS,
+            ),
             rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             started: None,
@@ -288,13 +293,16 @@ impl HashInvApp {
                 ui.label(egui::RichText::new(desc).color(CYAN).size(10.0));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let viewer = self.state.viewer.open;
+                self.help
+                    .how_to_use(ui, if viewer { "viewer" } else { "main" });
                 let current = UI_LANGS
                     .iter()
                     .find(|(k, _)| *k == self.state.ui_lang)
                     .map(|(_, v)| *v)
                     .unwrap_or("English");
                 let mut chosen = None;
-                egui::ComboBox::from_id_salt("ui-lang")
+                let r = egui::ComboBox::from_id_salt("ui-lang")
                     .selected_text(current)
                     .show_ui(ui, |ui| {
                         for (k, v) in UI_LANGS {
@@ -303,10 +311,19 @@ impl HashInvApp {
                             }
                         }
                     });
+                if viewer {
+                    self.help.field_tip(r.response, "viewer", "ui_lang");
+                } else {
+                    self.help.field_tip(r.response, "main", "ui_lang");
+                }
                 if let Some(k) = chosen {
                     self.state.set_ui_lang(k);
                 }
-                ui.label(self.state.tr("ui_lang"));
+                ui.label(if viewer {
+                    self.help.field_label("viewer", "ui_lang")
+                } else {
+                    self.help.field_label("main", "ui_lang")
+                });
                 ui.weak(format!("v{}", TOOL_VERSION));
             });
         });
@@ -326,9 +343,9 @@ impl HashInvApp {
         }
     }
 
-    fn section_title(ui: &mut egui::Ui, text: String) {
+    fn section_title(ui: &mut egui::Ui, text: String) -> egui::Response {
         ui.add_space(4.0);
-        ui.label(egui::RichText::new(text).color(CYAN).strong().size(15.0));
+        ui.label(egui::RichText::new(text).color(CYAN).strong().size(15.0))
     }
 
     fn evidence_section(&mut self, ui: &mut egui::Ui, enabled: bool) {
@@ -338,27 +355,39 @@ impl HashInvApp {
             ui.horizontal(|ui| {
                 #[cfg(windows)]
                 {
-                    if ui.button(self.state.tr("add_files")).clicked()
+                    if self
+                        .help
+                        .field_tip(ui.button(self.state.tr("add_files")), "main", "add_files")
+                        .clicked()
                         && let Some(files) = rfd::FileDialog::new().pick_files()
                     {
                         for f in files {
                             self.state.add_input(f);
                         }
                     }
-                    if ui.button(self.state.tr("add_folder")).clicked()
+                    if self
+                        .help
+                        .field_tip(ui.button(self.state.tr("add_folder")), "main", "add_folder")
+                        .clicked()
                         && let Some(d) = rfd::FileDialog::new().pick_folder()
                     {
                         self.state.add_input(d);
                     }
                 }
-                let hint = self.state.tr("path_hint");
+                let hint = self.help.field_label("main", "path_hint");
                 let entry = ui.add(
                     egui::TextEdit::singleline(&mut self.state.path_entry)
                         .hint_text(hint)
                         .desired_width(320.0),
                 );
+                let entry = self.help.field_tip(entry, "main", "path_hint");
                 let enter = entry.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ui.button(self.state.tr("add_path")).clicked() || enter {
+                if self
+                    .help
+                    .field_tip(ui.button(self.state.tr("add_path")), "main", "add_path")
+                    .clicked()
+                    || enter
+                {
                     self.state.add_typed_path();
                 }
             });
@@ -383,7 +412,11 @@ impl HashInvApp {
                     }
                     for (i, p) in self.state.inputs.iter().enumerate() {
                         ui.horizontal(|ui| {
-                            if ui.small_button("x").clicked() {
+                            if self
+                                .help
+                                .field_tip(ui.small_button("x"), "main", "remove_input")
+                                .clicked()
+                            {
                                 remove = Some(i);
                             }
                             ui.monospace(p.display().to_string());
@@ -394,23 +427,35 @@ impl HashInvApp {
                 self.state.remove_input(i);
             }
             let mut rec = self.state.recursive;
-            if ui.checkbox(&mut rec, self.state.tr("subfolders")).changed() {
+            if self
+                .help
+                .field_tip(
+                    ui.checkbox(&mut rec, self.state.tr("subfolders")),
+                    "main",
+                    "subfolders",
+                )
+                .changed()
+            {
                 self.state.set_recursive(rec);
             }
             ui.horizontal(|ui| {
-                ui.label(self.state.tr("case_dir"));
+                ui.label(self.help.field_label("main", "case_dir"));
                 let hint = self.state.tr("case_dir_hint");
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut self.case_entry)
                         .hint_text(hint)
                         .desired_width(320.0),
                 );
+                let r = self.help.field_tip(r, "main", "case_dir");
                 if r.lost_focus() {
                     let entry = self.case_entry.clone();
                     self.state.set_case_dir(&entry);
                 }
                 #[cfg(windows)]
-                if ui.button(self.state.tr("browse")).clicked()
+                if self
+                    .help
+                    .field_tip(ui.button(self.state.tr("browse")), "main", "browse_case")
+                    .clicked()
                     && let Some(d) = rfd::FileDialog::new().pick_folder()
                 {
                     self.case_entry = d.display().to_string();
@@ -421,8 +466,13 @@ impl HashInvApp {
             if self.state.out_locked() {
                 ui.horizontal_wrapped(|ui| {
                     let mut on = self.state.intake_hashinv;
-                    if ui
-                        .checkbox(&mut on, self.state.tr("intake_hashinv"))
+                    if self
+                        .help
+                        .field_tip(
+                            ui.checkbox(&mut on, self.state.tr("intake_hashinv")),
+                            "main",
+                            "intake_hashinv",
+                        )
                         .changed()
                     {
                         self.state.set_intake_hashinv(on);
@@ -456,7 +506,8 @@ impl HashInvApp {
     }
 
     fn hashing_section(&mut self, ui: &mut egui::Ui, enabled: bool) {
-        Self::section_title(ui, self.state.tr("hashes"));
+        let r = Self::section_title(ui, self.help.field_label("main", "hashes"));
+        self.help.field_tip(r, "main", "hashes");
         ui.add_enabled_ui(enabled, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for a in HashAlgo::ALL {
@@ -476,6 +527,14 @@ impl HashInvApp {
                         r
                     } else {
                         r.on_disabled_hover_text(tip)
+                    };
+                    let r = match a {
+                        HashAlgo::Md5 => self.help.field_tip(r, "main", "md5"),
+                        HashAlgo::Sha1 => self.help.field_tip(r, "main", "sha1"),
+                        HashAlgo::Sha256 => self.help.field_tip(r, "main", "sha256"),
+                        HashAlgo::Sha512 => self.help.field_tip(r, "main", "sha512"),
+                        HashAlgo::Sha3_256 => self.help.field_tip(r, "main", "sha3_256"),
+                        HashAlgo::Blake3 => self.help.field_tip(r, "main", "blake3"),
                     };
                     if r.changed()
                         && let Err(e) = self.state.toggle_algo(a)
@@ -499,64 +558,107 @@ impl HashInvApp {
                 .spacing([24.0, 6.0])
                 .show(ui, |ui| {
                     let mut v = o.extract_revisions;
-                    if ui.checkbox(&mut v, tr("opt_revisions")).changed() {
+                    if self
+                        .help
+                        .field_tip(
+                            ui.checkbox(&mut v, tr("opt_revisions")),
+                            "main",
+                            "opt_revisions",
+                        )
+                        .changed()
+                    {
                         changes.push(OptionChange::ExtractRevisions(v));
                     }
                     let mut v = o.objects_dump;
-                    if ui.checkbox(&mut v, tr("opt_objects")).changed() {
+                    if self
+                        .help
+                        .field_tip(
+                            ui.checkbox(&mut v, tr("opt_objects")),
+                            "main",
+                            "opt_objects",
+                        )
+                        .changed()
+                    {
                         changes.push(OptionChange::ObjectsDump(v));
                     }
                     ui.end_row();
 
                     ui.horizontal(|ui| {
                         let mut v = o.visual_diff;
-                        if ui.checkbox(&mut v, tr("opt_visual")).changed() {
+                        if self
+                            .help
+                            .field_tip(ui.checkbox(&mut v, tr("opt_visual")), "main", "opt_visual")
+                            .changed()
+                        {
                             changes.push(OptionChange::VisualDiff(v));
                         }
                         ui.add_enabled_ui(o.visual_diff, |ui| {
-                            ui.label(tr("opt_dpi"));
-                            if let Some(d) = preset_combo(ui, "opt-dpi", o.dpi, &DPI_PRESETS) {
+                            ui.label(self.help.field_label("main", "opt_dpi"));
+                            let (r, picked) = preset_combo(ui, "opt-dpi", o.dpi, &DPI_PRESETS);
+                            self.help.field_tip(r, "main", "opt_dpi");
+                            if let Some(d) = picked {
                                 changes.push(OptionChange::Dpi(d));
                             }
-                            ui.label(tr("opt_max_pages"));
-                            if let Some(p) =
-                                preset_combo(ui, "opt-pages", o.max_pages, &PAGE_PRESETS)
-                            {
+                            ui.label(self.help.field_label("main", "opt_max_pages"));
+                            let (r, picked) =
+                                preset_combo(ui, "opt-pages", o.max_pages, &PAGE_PRESETS);
+                            self.help.field_tip(r, "main", "opt_max_pages");
+                            if let Some(p) = picked {
                                 changes.push(OptionChange::MaxPages(p));
                             }
                         });
                     });
                     let mut v = o.extract_embedded;
-                    if ui.checkbox(&mut v, tr("opt_embedded")).changed() {
+                    if self
+                        .help
+                        .field_tip(
+                            ui.checkbox(&mut v, tr("opt_embedded")),
+                            "main",
+                            "opt_embedded",
+                        )
+                        .changed()
+                    {
                         changes.push(OptionChange::ExtractEmbedded(v));
                     }
                     ui.end_row();
 
                     ui.horizontal(|ui| {
                         ui.label(tr("opt_worker"));
-                        ui.label(tr("opt_timeout"));
-                        if let Some(t) =
-                            preset_combo(ui, "opt-timeout", o.worker_timeout_s, &TIMEOUT_PRESETS)
-                        {
+                        ui.label(self.help.field_label("main", "opt_timeout"));
+                        let (r, picked) =
+                            preset_combo(ui, "opt-timeout", o.worker_timeout_s, &TIMEOUT_PRESETS);
+                        self.help.field_tip(r, "main", "opt_timeout");
+                        if let Some(t) = picked {
                             changes.push(OptionChange::WorkerTimeout(t));
                         }
-                        ui.label(tr("opt_memory"));
-                        if let Some(m) =
-                            preset_combo(ui, "opt-memory", o.worker_memory_mb, &MEMORY_PRESETS)
-                        {
+                        ui.label(self.help.field_label("main", "opt_memory"));
+                        let (r, picked) =
+                            preset_combo(ui, "opt-memory", o.worker_memory_mb, &MEMORY_PRESETS);
+                        self.help.field_tip(r, "main", "opt_memory");
+                        if let Some(m) = picked {
                             changes.push(OptionChange::WorkerMemory(m));
                         }
                     });
                     ui.horizontal(|ui| {
                         ui.label(tr("opt_item_reports"));
-                        if ui
-                            .radio(!o.item_reports_flagged_only, tr("opt_reports_all"))
+                        if self
+                            .help
+                            .field_tip(
+                                ui.radio(!o.item_reports_flagged_only, tr("opt_reports_all")),
+                                "main",
+                                "opt_reports_all",
+                            )
                             .clicked()
                         {
                             changes.push(OptionChange::ItemReportsFlaggedOnly(false));
                         }
-                        if ui
-                            .radio(o.item_reports_flagged_only, tr("opt_reports_flagged"))
+                        if self
+                            .help
+                            .field_tip(
+                                ui.radio(o.item_reports_flagged_only, tr("opt_reports_flagged")),
+                                "main",
+                                "opt_reports_flagged",
+                            )
                             .clicked()
                         {
                             changes.push(OptionChange::ItemReportsFlaggedOnly(true));
@@ -565,17 +667,21 @@ impl HashInvApp {
                     ui.end_row();
                 });
             ui.horizontal(|ui| {
-                ui.label(tr("opt_fp_db"));
+                ui.label(self.help.field_label("main", "opt_fp_db"));
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut fp_entry)
                         .hint_text(tr("opt_fp_hint"))
                         .desired_width(360.0),
                 );
+                let r = self.help.field_tip(r, "main", "opt_fp_db");
                 if r.lost_focus() {
                     changes.push(OptionChange::FingerprintsDb(fp_entry.clone()));
                 }
                 #[cfg(windows)]
-                if ui.button(tr("browse")).clicked()
+                if self
+                    .help
+                    .field_tip(ui.button(tr("browse")), "main", "browse_fp")
+                    .clicked()
                     && let Some(f) = rfd::FileDialog::new()
                         .add_filter("JSON", &["json"])
                         .pick_file()
@@ -636,10 +742,15 @@ impl HashInvApp {
                             };
                             ui.colored_label(r.top.map_or(MIST, severity_color), txt);
                             ui.label(r.revisions.to_string());
-                            if ui
-                                .add_enabled(
-                                    r.viewer_item.is_some(),
-                                    egui::Button::new(self.state.tr("review")),
+                            if self
+                                .help
+                                .field_tip(
+                                    ui.add_enabled(
+                                        r.viewer_item.is_some(),
+                                        egui::Button::new(self.state.tr("review")),
+                                    ),
+                                    "main",
+                                    "review",
                                 )
                                 .clicked()
                             {
@@ -711,7 +822,11 @@ impl HashInvApp {
         };
         let (title, case_check) = header.unwrap_or_default();
         ui.horizontal(|ui| {
-            if ui.button(tr("back")).clicked() {
+            if self
+                .help
+                .field_tip(ui.button(tr("back")), "viewer", "back")
+                .clicked()
+            {
                 back = true;
             }
             ui.label(
@@ -731,8 +846,8 @@ impl HashInvApp {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label(tr("item"));
-            egui::ComboBox::from_id_salt("viewer-item")
+            ui.label(self.help.field_label("viewer", "item"));
+            let r = egui::ComboBox::from_id_salt("viewer-item")
                 .selected_text(&item.name)
                 .show_ui(ui, |ui| {
                     for (i, it) in v.items.iter().enumerate() {
@@ -741,7 +856,8 @@ impl HashInvApp {
                         }
                     }
                 });
-            ui.label(tr("pair"));
+            self.help.field_tip(r.response, "viewer", "item");
+            ui.label(self.help.field_label("viewer", "pair"));
             let pair_label = |p: &crate::state::PairView| {
                 format!(
                     "{} {} vs {} \u{00B7} {}",
@@ -755,7 +871,7 @@ impl HashInvApp {
                     }
                 )
             };
-            egui::ComboBox::from_id_salt("viewer-pair")
+            let r = egui::ComboBox::from_id_salt("viewer-pair")
                 .selected_text(v.current_pair().map(&pair_label).unwrap_or_default())
                 .show_ui(ui, |ui| {
                     for (i, p) in item.pairs.iter().enumerate() {
@@ -764,7 +880,8 @@ impl HashInvApp {
                         }
                     }
                 });
-            ui.label(tr("page"));
+            self.help.field_tip(r.response, "viewer", "pair");
+            ui.label(self.help.field_label("viewer", "page"));
             let page_label = |p: &crate::state::PageView| {
                 if p.changed {
                     format!(
@@ -777,7 +894,7 @@ impl HashInvApp {
                     p.page.to_string()
                 }
             };
-            egui::ComboBox::from_id_salt("viewer-page")
+            let r = egui::ComboBox::from_id_salt("viewer-page")
                 .selected_text(
                     v.current_page()
                         .map(&page_label)
@@ -792,16 +909,29 @@ impl HashInvApp {
                         }
                     }
                 });
+            self.help.field_tip(r.response, "viewer", "page");
             ui.separator();
             ui.label(tr("zoom"));
-            if ui.button(" - ").clicked() {
+            if self
+                .help
+                .field_tip(ui.button(" - "), "viewer", "zoom_out")
+                .clicked()
+            {
                 zoom_factor = Some(1.0 / crate::state::ZOOM_STEP);
             }
             ui.monospace(format!("{:>4.0}%", v.zoom * 100.0));
-            if ui.button(" + ").clicked() {
+            if self
+                .help
+                .field_tip(ui.button(" + "), "viewer", "zoom_in")
+                .clicked()
+            {
                 zoom_factor = Some(crate::state::ZOOM_STEP);
             }
-            if ui.button(tr("fit")).clicked() {
+            if self
+                .help
+                .field_tip(ui.button(tr("fit")), "viewer", "fit")
+                .clicked()
+            {
                 fit = true;
             }
         });
@@ -810,7 +940,11 @@ impl HashInvApp {
         // Timeline strip.
         let (hl_from, hl_to) = v.pair_revisions().unwrap_or((0, 0));
         let mut pick_rev = None;
-        ui.label(egui::RichText::new(tr("timeline")).color(CYAN).strong());
+        ui.label(
+            egui::RichText::new(self.help.field_label("viewer", "timeline"))
+                .color(CYAN)
+                .strong(),
+        );
         egui::ScrollArea::horizontal()
             .id_salt("timeline")
             .show(ui, |ui| {
@@ -867,11 +1001,16 @@ impl HashInvApp {
                             })
                             .response;
                         if i > 0
-                            && ui
-                                .interact(
-                                    resp.rect,
-                                    ui.make_persistent_id(("rv-timeline-rev", i)),
-                                    egui::Sense::click(),
+                            && self
+                                .help
+                                .field_tip(
+                                    ui.interact(
+                                        resp.rect,
+                                        ui.make_persistent_id(("rv-timeline-rev", i)),
+                                        egui::Sense::click(),
+                                    ),
+                                    "viewer",
+                                    "timeline",
                                 )
                                 .clicked()
                         {
@@ -1001,6 +1140,11 @@ impl HashInvApp {
                         ui.make_persistent_id(("rv-viewer-half", n)),
                         egui::Sense::click_and_drag(),
                     );
+                    let resp = match (overlay, n) {
+                        (true, 0) => self.help.field_tip(resp, "viewer", "previous"),
+                        (true, _) => self.help.field_tip(resp, "viewer", "current"),
+                        (false, _) => resp,
+                    };
                     if resp.dragged() {
                         pan = Some(resp.drag_delta());
                     }
@@ -1125,15 +1269,13 @@ impl HashInvApp {
     fn report_section(&mut self, ui: &mut egui::Ui, enabled: bool) {
         Self::section_title(ui, self.state.tr("reports"));
         let tr = |k: &str| self.state.tr(k);
-        let (l_lang, l_out, l_browse, l_exam, l_case, l_hint, l_all) = (
-            tr("report_lang"),
-            tr("out_dir"),
-            tr("browse"),
-            tr("examiner"),
-            tr("case"),
-            tr("case_hint"),
-            tr("lang_all"),
-        );
+        let l_lang = self.help.field_label("main", "report_lang");
+        let l_out = self.help.field_label("main", "out_dir");
+        let l_browse = tr("browse");
+        let l_exam = self.help.field_label("main", "examiner");
+        let l_case = self.help.field_label("main", "case");
+        let l_hint = tr("case_hint");
+        let l_all = tr("lang_all");
         let l_locked = tr("out_from_case");
         ui.add_enabled_ui(enabled, |ui| {
             egui::Grid::new("report-grid")
@@ -1153,7 +1295,7 @@ impl HashInvApp {
                         .map(|(_, v)| v.clone())
                         .unwrap_or_default();
                     let mut chosen = None;
-                    egui::ComboBox::from_id_salt("lang")
+                    let r = egui::ComboBox::from_id_salt("lang")
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             for (k, v) in &choices {
@@ -1162,6 +1304,7 @@ impl HashInvApp {
                                 }
                             }
                         });
+                    self.help.field_tip(r.response, "main", "report_lang");
                     if let Some(k) = chosen {
                         self.state.set_lang(k);
                     }
@@ -1171,18 +1314,24 @@ impl HashInvApp {
                         if self.state.out_locked() {
                             // Rule (state.rs): the case folder decides where the run is written.
                             let mut shown = self.state.out_dir_display();
-                            ui.add_enabled(
-                                false,
-                                egui::TextEdit::singleline(&mut shown).desired_width(300.0),
-                            )
-                            .on_disabled_hover_text(&l_locked);
+                            let r = ui
+                                .add_enabled(
+                                    false,
+                                    egui::TextEdit::singleline(&mut shown).desired_width(300.0),
+                                )
+                                .on_disabled_hover_text(&l_locked);
+                            self.help.field_tip(r, "main", "out_dir");
                         } else {
-                            ui.add(
+                            let r = ui.add(
                                 egui::TextEdit::singleline(&mut self.state.out_dir)
                                     .desired_width(300.0),
                             );
+                            self.help.field_tip(r, "main", "out_dir");
                             #[cfg(windows)]
-                            if ui.button(&l_browse).clicked()
+                            if self
+                                .help
+                                .field_tip(ui.button(&l_browse), "main", "browse_out")
+                                .clicked()
                                 && let Some(d) = rfd::FileDialog::new().pick_folder()
                             {
                                 self.state.out_dir = d.display().to_string();
@@ -1192,14 +1341,18 @@ impl HashInvApp {
                     });
                     ui.end_row();
                     ui.label(l_exam);
-                    ui.add(egui::TextEdit::singleline(&mut self.state.actor).desired_width(300.0));
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut self.state.actor).desired_width(300.0),
+                    );
+                    self.help.field_tip(r, "main", "examiner");
                     ui.end_row();
                     ui.label(l_case);
-                    ui.add(
+                    let r = ui.add(
                         egui::TextEdit::singleline(&mut self.state.case_id)
                             .hint_text(l_hint)
                             .desired_width(300.0),
                     );
+                    self.help.field_tip(r, "main", "case");
                     ui.end_row();
                 });
         });
@@ -1208,15 +1361,13 @@ impl HashInvApp {
     fn trust_section(&mut self, ui: &mut egui::Ui, enabled: bool) {
         Self::section_title(ui, self.state.tr("trust"));
         let tr = |k: &str| self.state.tr(k);
-        let (l_jur, l_co, l_fr, l_tsa, l_cert, l_pass, l_browse) = (
-            tr("jurisdiction"),
-            tr("jur_co"),
-            tr("jur_fr"),
-            tr("tsa"),
-            tr("sign_cert"),
-            tr("sign_pass"),
-            tr("browse"),
-        );
+        let l_jur = self.help.field_label("main", "jurisdiction");
+        let l_co = tr("jur_co");
+        let l_fr = tr("jur_fr");
+        let l_tsa = tr("tsa");
+        let l_cert = self.help.field_label("main", "sign_cert");
+        let l_pass = self.help.field_label("main", "sign_pass");
+        let l_browse = tr("browse");
         ui.add_enabled_ui(enabled, |ui| {
             egui::Grid::new("trust-grid")
                 .num_columns(2)
@@ -1229,7 +1380,7 @@ impl HashInvApp {
                         l_co.clone()
                     };
                     let mut chosen = None;
-                    egui::ComboBox::from_id_salt("jur")
+                    let r = egui::ComboBox::from_id_salt("jur")
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             if ui
@@ -1245,6 +1396,7 @@ impl HashInvApp {
                                 chosen = Some("fr");
                             }
                         });
+                    self.help.field_tip(r.response, "main", "jurisdiction");
                     if let Some(j) = chosen {
                         self.state.set_jurisdiction(j);
                     }
@@ -1258,6 +1410,8 @@ impl HashInvApp {
                             on,
                             egui::TextEdit::singleline(&mut url).desired_width(280.0),
                         );
+                        let c = self.help.field_tip(c, "main", "tsa");
+                        let t = self.help.field_tip(t, "main", "tsa_url");
                         if c.changed() || t.lost_focus() {
                             self.state.set_timestamp(on, &url);
                         } else {
@@ -1269,11 +1423,15 @@ impl HashInvApp {
                     ui.horizontal(|ui| {
                         let mut path = self.state.sign_cert.clone();
                         let r = ui.add(egui::TextEdit::singleline(&mut path).desired_width(280.0));
+                        let r = self.help.field_tip(r, "main", "sign_cert");
                         if r.lost_focus() || r.changed() {
                             self.state.set_sign_cert(&path);
                         }
                         #[cfg(windows)]
-                        if ui.button(&l_browse).clicked()
+                        if self
+                            .help
+                            .field_tip(ui.button(&l_browse), "main", "browse_cert")
+                            .clicked()
                             && let Some(f) = rfd::FileDialog::new()
                                 .add_filter("PKCS#12", &["p12", "pfx"])
                                 .pick_file()
@@ -1284,11 +1442,12 @@ impl HashInvApp {
                     });
                     ui.end_row();
                     ui.label(l_pass);
-                    ui.add(
+                    let r = ui.add(
                         egui::TextEdit::singleline(&mut self.state.sign_password)
                             .password(true)
                             .desired_width(280.0),
                     );
+                    self.help.field_tip(r, "main", "sign_pass");
                     ui.end_row();
                 });
         });
@@ -1298,7 +1457,11 @@ impl HashInvApp {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if self.state.is_running() {
-                if ui.button(self.state.tr("cancel")).clicked() {
+                if self
+                    .help
+                    .field_tip(ui.button(self.state.tr("cancel")), "main", "cancel")
+                    .clicked()
+                {
                     self.cancel.store(true, Ordering::SeqCst);
                     self.notice = Some(self.state.tr("cancelling"));
                 }
@@ -1309,7 +1472,15 @@ impl HashInvApp {
                         .color(egui::Color32::WHITE),
                 )
                 .fill(BLUE);
-                if ui.add_enabled(self.state.can_start(), start).clicked() {
+                if self
+                    .help
+                    .field_tip(
+                        ui.add_enabled(self.state.can_start(), start),
+                        "main",
+                        "start",
+                    )
+                    .clicked()
+                {
                     let ctx = ui.ctx().clone();
                     self.start(&ctx);
                 }
@@ -1371,7 +1542,7 @@ impl HashInvApp {
                     ));
                     let lines = self.state.evidence_lines();
                     if !lines.is_empty() {
-                        egui::CollapsingHeader::new(format!(
+                        let header = egui::CollapsingHeader::new(format!(
                             "{} ({})",
                             self.state.tr("evidence_ids"),
                             lines.len()
@@ -1387,16 +1558,37 @@ impl HashInvApp {
                                     }
                                 });
                         });
+                        self.help
+                            .field_tip(header.header_response, "main", "evidence_ids");
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(self.state.tr("open_report")).clicked() {
+                        if self
+                            .help
+                            .field_tip(
+                                ui.button(self.state.tr("open_report")),
+                                "main",
+                                "open_report",
+                            )
+                            .clicked()
+                        {
                             open_path(&o.report);
                         }
-                        if ui.button(self.state.tr("open_logs")).clicked() {
+                        if self
+                            .help
+                            .field_tip(ui.button(self.state.tr("open_logs")), "main", "open_logs")
+                            .clicked()
+                        {
                             open_path(&o.log_dir);
                         }
                         if let Some(dir) = self.state.intake_report_dir.clone()
-                            && ui.button(self.state.tr("open_hash_report")).clicked()
+                            && self
+                                .help
+                                .field_tip(
+                                    ui.button(self.state.tr("open_hash_report")),
+                                    "main",
+                                    "open_hash_report",
+                                )
+                                .clicked()
                         {
                             let lang = if self.state.lang == "all" {
                                 "en"
@@ -1418,7 +1610,7 @@ impl HashInvApp {
             _ => {}
         }
         if !self.state.warnings.is_empty() {
-            egui::CollapsingHeader::new(format!(
+            let header = egui::CollapsingHeader::new(format!(
                 "{} ({})",
                 self.state.tr("warnings"),
                 self.state.warnings.len()
@@ -1428,6 +1620,8 @@ impl HashInvApp {
                     ui.label(w);
                 }
             });
+            self.help
+                .field_tip(header.header_response, "main", "warnings");
         }
     }
 }
@@ -1449,6 +1643,24 @@ fn open_path(p: &Path) {
 
 impl eframe::App for HashInvApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+impl HashInvApp {
+    pub fn state(&self) -> &GuiState {
+        &self.state
+    }
+    pub fn state_mut(&mut self) -> &mut GuiState {
+        &mut self.state
+    }
+    pub fn help(&self) -> &crate::help::Help {
+        &self.help
+    }
+    pub fn help_mut(&mut self) -> &mut crate::help::Help {
+        &mut self.help
+    }
+    pub fn draw(&mut self, ui: &mut egui::Ui) {
+        self.help.set_lang(&self.state.ui_lang);
         if !self.themed {
             apply_theme(ui.ctx());
             self.themed = true;
@@ -1479,6 +1691,10 @@ impl eframe::App for HashInvApp {
                 self.run_section(ui);
             });
         });
+        self.help.show(ui.ctx());
+        for (action, details) in self.help.take_events() {
+            self.state.note(&action, details);
+        }
     }
 }
 

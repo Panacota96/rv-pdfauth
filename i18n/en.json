@@ -543,6 +543,492 @@
     "intake_hint": "(hash inventory and evidence registry by the intake tool)",
     "intake_not_found": "rv-hashinv not found (hover for details)",
     "intake_progress": "Intake (RV HashInv)",
-    "open_hash_report": "Open hash report"
+    "open_hash_report": "Open hash report",
+    "remove_mark": "x",
+    "zoom_out": "-",
+    "zoom_in": "+",
+    "md5": "md5",
+    "sha1": "sha1",
+    "sha256": "sha256",
+    "sha512": "sha512",
+    "sha3_256": "sha3-256",
+    "blake3": "blake3"
+  },
+  "help": {
+    "panel": {
+      "open": "How to use",
+      "open_tip": "Help for this screen: what it is for, the steps, every field (required or optional) and what it writes.",
+      "title": "How to use",
+      "close": "Close",
+      "screens": "Screen:",
+      "purpose": "What this screen is for",
+      "steps": "Steps",
+      "fields": "Fields and buttons",
+      "required_note": "Fields marked * are required. Hover over a field in the window to see what it means.",
+      "col_field": "Field (as shown)",
+      "col_meaning": "What it means",
+      "col_required": "Required?",
+      "col_input": "What to enter",
+      "col_validation": "Invalid when",
+      "yes": "Required",
+      "no": "Optional",
+      "button": "Button",
+      "default": "default: %{value}",
+      "outputs": "What it writes and shows",
+      "read_only": "The evidence is never modified: Rakvor tools only read it. Every result is a signal, not a verdict: it says what was observed, not what it proves.",
+      "guide": "Full guide (English)",
+      "guide_file": "quick-guide.md",
+      "guide_open": "Open the guide",
+      "guide_missing": "Not found next to this program (portable copy or developer build): see docs/quick-guide.md in the release zip or the repository.",
+      "escape": "Escape also closes this panel."
+    },
+    "main": {
+      "title": "RV PDFAuth - Review",
+      "purpose": "Look for signs of changes in PDFs. A finding cannot establish forgery, and a clean result cannot establish authenticity.",
+      "steps": [
+        "Add files or folders, drop them here or use paths from a case registry.",
+        "Choose one or two hashes. Check the comparison limits and output folder.",
+        "Choose report languages and signing options. Clearing the timestamp option stops only the timestamp request. To skip the update check too, set RV_NO_UPDATE_CHECK=1 before starting the app.",
+        "Press Start review. Check warnings and open the report or review revisions."
+      ],
+      "outputs": [
+        "Under the output folder: logs/RUN-ID/ and reports/RUN-ID/. In a case: logs/ and reports/ under runs/rv-pdfauth/RUN-ID/.",
+        "PDF analysis applies to files named with a .pdf extension or starting with %PDF-. In a case, successfully hashed items are checked against the registry when a match can be located.",
+        "The log folder contains audit.jsonl and its unverified human-readable copy audit.log. A successful timestamp adds timestamp-NNNNN.tsr and .json.",
+        "audit.jsonl records hashes of environment.json and hashes.csv in the log folder, generated reports and successfully hashed analysis files.",
+        "Reports include statistics.json and statistics.LANG.html/.pdf. Individual reports under items/NNNNN-name/ include technical.json, summary.json, custody.json and their .LANG.html/.pdf versions. Custody uses ES and EN for Colombia, FR and EN for France.",
+        "A passing chain check found no edited, deleted or reordered entry. Detecting truncation or a full rewrite needs an outside anchor."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Changes the window and help language.",
+          "input": "English, Español, Français",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "add_files": {
+          "meaning": "Adds evidence files to the list.",
+          "input": "Select one or more files.",
+          "required": "button",
+          "default": "",
+          "validation": "Duplicate paths are ignored."
+        },
+        "add_folder": {
+          "meaning": "Adds a folder of evidence.",
+          "input": "Select a folder.",
+          "required": "button",
+          "default": "",
+          "validation": "Duplicate paths are ignored."
+        },
+        "path_hint": {
+          "meaning": "Stages one path. Press Enter to add it.",
+          "input": "File or folder",
+          "required": "no",
+          "default": "Empty",
+          "validation": "Blank paths are ignored."
+        },
+        "add_path": {
+          "meaning": "Adds the typed path after trimming spaces and outer double quotes.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Duplicate paths are ignored."
+        },
+        "remove_input": {
+          "meaning": "Removes this row from the list. The file stays on disk.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "subfolders": {
+          "meaning": "Includes nested folders when scanning directories.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "On",
+          "validation": ""
+        },
+        "case_dir": {
+          "meaning": "Links a shared case and fixes the output location. Clear to unlink.",
+          "input": "Folder path",
+          "required": "no",
+          "default": "Empty unless supplied at launch",
+          "validation": "A new case needs an ID. An existing case must pass its checks."
+        },
+        "browse_case": {
+          "meaning": "Selects the shared case folder.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "intake_hashinv": {
+          "meaning": "Runs RV HashInv first to register evidence in the case.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "Off",
+          "validation": "Needs a case folder, explicit inputs and a usable rv-hashinv."
+        },
+        "hashes": {
+          "meaning": "Hashes each readable input. The case may adjust the selection to share a registry algorithm.",
+          "input": "1 or 2 (initially sha256)",
+          "required": "yes",
+          "default": "sha256",
+          "validation": "Cannot clear the last or add a third."
+        },
+        "md5": {
+          "meaning": "Includes the md5 digest.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "Off",
+          "validation": "Keep 1 or 2 selected."
+        },
+        "sha1": {
+          "meaning": "Includes the sha1 digest.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "Off",
+          "validation": "Keep 1 or 2 selected."
+        },
+        "sha256": {
+          "meaning": "Includes the sha256 digest.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "On",
+          "validation": "Keep 1 or 2 selected."
+        },
+        "sha512": {
+          "meaning": "Includes the sha512 digest.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "Off",
+          "validation": "Keep 1 or 2 selected."
+        },
+        "sha3_256": {
+          "meaning": "Includes the sha3-256 digest.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "Off",
+          "validation": "Keep 1 or 2 selected."
+        },
+        "blake3": {
+          "meaning": "Includes the blake3 digest.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "Off",
+          "validation": "Keep 1 or 2 selected."
+        },
+        "opt_revisions": {
+          "meaning": "Saves exact byte prefixes as revisions/rev-NN.pdf.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "On",
+          "validation": "Only for multiple revisions with recoverable prefixes."
+        },
+        "opt_objects": {
+          "meaning": "Writes the PDF object tree to objects.json.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "On",
+          "validation": ""
+        },
+        "opt_visual": {
+          "meaning": "Compares consecutive revisions and saves pictures of changed pages.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "On",
+          "validation": "Requires multiple revisions and successful PDFium rendering."
+        },
+        "opt_dpi": {
+          "meaning": "Sets rendering resolution.",
+          "input": "72, 96, 110, 150, 200, 300",
+          "required": "no",
+          "default": "110",
+          "validation": "Needs visual comparison enabled."
+        },
+        "opt_max_pages": {
+          "meaning": "Limits common pages compared per pair.",
+          "input": "10, 25, 50, 100, 250, 500",
+          "required": "no",
+          "default": "50",
+          "validation": "Needs visual comparison enabled."
+        },
+        "opt_embedded": {
+          "meaning": "Saves available attachment and image streams in embedded/.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "On",
+          "validation": ""
+        },
+        "opt_timeout": {
+          "meaning": "Limits worker time per PDF in seconds.",
+          "input": "60, 120, 300, 600, 1800",
+          "required": "no",
+          "default": "120",
+          "validation": ""
+        },
+        "opt_memory": {
+          "meaning": "Sets the worker memory limit per PDF in MB.",
+          "input": "1024, 2048, 4096, 8192, 16384",
+          "required": "no",
+          "default": "2048",
+          "validation": ""
+        },
+        "opt_reports_all": {
+          "meaning": "Requests individual reports for every result.",
+          "input": "Select",
+          "required": "no",
+          "default": "On",
+          "validation": ""
+        },
+        "opt_reports_flagged": {
+          "meaning": "Skips individual reports unless a finding exceeds informational severity. Statistics still include all results.",
+          "input": "Select",
+          "required": "no",
+          "default": "Off",
+          "validation": ""
+        },
+        "opt_fp_db": {
+          "meaning": "Adds editor fingerprints to the comparison.",
+          "input": "JSON (fingerprints export)",
+          "required": "no",
+          "default": "Empty",
+          "validation": "A missing file stops the run. Only a loaded database contributes fingerprints."
+        },
+        "browse_fp": {
+          "meaning": "Selects an extra fingerprint database.",
+          "input": "JSON",
+          "required": "button",
+          "default": "",
+          "validation": "The file must exist."
+        },
+        "report_lang": {
+          "meaning": "Sets report languages independently of the window.",
+          "input": "English, Español, Français, All three (EN + ES + FR)",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "out_dir": {
+          "meaning": "Sets the destination outside a case. A case supplies it automatically.",
+          "input": "Folder path (rakvor-out)",
+          "required": "yes",
+          "default": "rakvor-out",
+          "validation": "Cannot be blank outside a case. The destination must allow writing."
+        },
+        "browse_out": {
+          "meaning": "Selects the output folder outside a case.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "examiner": {
+          "meaning": "Names the examiner in reports and the log.",
+          "input": "Name",
+          "required": "no",
+          "default": "Windows user, also if blank",
+          "validation": ""
+        },
+        "case": {
+          "meaning": "Identifies the case in reports.",
+          "input": "CASE-2026-014",
+          "required": "no",
+          "default": "Empty (needed only to create a case)",
+          "validation": "If supplied, must match the existing case."
+        },
+        "jurisdiction": {
+          "meaning": "Selects the custody form. An existing case sets its jurisdiction.",
+          "input": "Colombia (Fiscalía), France (scellé)",
+          "required": "no",
+          "default": "Colombia (Fiscalía)",
+          "validation": ""
+        },
+        "tsa": {
+          "meaning": "Requests an RFC 3161 timestamp for the current audit head before statistics. Sends a digest over the network.",
+          "input": "Tick or clear",
+          "required": "no",
+          "default": "On",
+          "validation": "Failure produces a warning."
+        },
+        "tsa_url": {
+          "meaning": "Sets the timestamp server address.",
+          "input": "URL RFC 3161",
+          "required": "no",
+          "default": "http://timestamp.digicert.com",
+          "validation": "Only active when timestamping is enabled."
+        },
+        "sign_cert": {
+          "meaning": "Selects a certificate and private key to sign PDF reports.",
+          "input": "PKCS#12 (.p12, .pfx)",
+          "required": "no",
+          "default": "Empty",
+          "validation": "A missing or unreadable certificate stops the run."
+        },
+        "browse_cert": {
+          "meaning": "Chooses the signing file.",
+          "input": ".p12, .pfx",
+          "required": "button",
+          "default": "",
+          "validation": "The file must exist."
+        },
+        "sign_pass": {
+          "meaning": "Unlocks the signing file. The password is masked and excluded from the log.",
+          "input": "PKCS#12 password",
+          "required": "no",
+          "default": "Empty",
+          "validation": "A wrong password stops certificate loading."
+        },
+        "start": {
+          "meaning": "Starts the review with the displayed settings.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Add evidence or choose a case. Without inputs the case registry supplies paths unless intake is on."
+        },
+        "cancel": {
+          "meaning": "Requests a stop. Intake may be terminated. PDFAuth checks between files and during hashing.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Only during a run. A worker may finish first. Reports may be partial."
+        },
+        "evidence_ids": {
+          "meaning": "Shows or hides registry IDs and comparison results.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Only with case results."
+        },
+        "open_report": {
+          "meaning": "Opens statistics.LANG.html in the first report language.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Needs run results."
+        },
+        "open_logs": {
+          "meaning": "Opens the log folder for this run.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Needs run results."
+        },
+        "open_hash_report": {
+          "meaning": "Opens HashInv statistics.LANG.html for the selected language (EN for the all option), or the folder if missing.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Needs an intake report folder."
+        },
+        "review": {
+          "meaning": "Opens the revision viewer for this row.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Requires multiple revisions or a revision pair."
+        },
+        "warnings": {
+          "meaning": "Shows or hides run warnings.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Only when warnings exist."
+        }
+      }
+    },
+    "viewer": {
+      "title": "Revision viewer",
+      "purpose": "Compare saved revisions and read the limits of each finding.",
+      "steps": [
+        "Choose a file and a pair, or click a timeline card after the first.",
+        "Select a page. On a picture, use the wheel to zoom and drag to pan both halves.",
+        "Check the image digest status and findings before returning to results."
+      ],
+      "outputs": [
+        "Viewing writes no report. A changed page may have a visual/rev-NN-vs-NN-page-NNN.png in the item folder.",
+        "The viewer compares a loaded picture only if it has a usable recorded digest. A match concerns that picture alone."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Changes the window and help language.",
+          "input": "English, Español, Français",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "back": {
+          "meaning": "Returns to the result list.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "item": {
+          "meaning": "Selects a file with revisions to compare.",
+          "input": "Select",
+          "required": "no",
+          "default": "Selected row",
+          "validation": ""
+        },
+        "pair": {
+          "meaning": "Selects consecutive revisions.",
+          "input": "Select",
+          "required": "no",
+          "default": "First changed, otherwise first available",
+          "validation": ""
+        },
+        "page": {
+          "meaning": "Selects a compared page. Selection resets zoom and pan.",
+          "input": "Select",
+          "required": "no",
+          "default": "First changed page or first available",
+          "validation": "Empty when no pages were compared."
+        },
+        "zoom_out": {
+          "meaning": "Divides the shared zoom by 1.25.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Minimum 50%"
+        },
+        "zoom_in": {
+          "meaning": "Multiplies the shared zoom by 1.25.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": "Maximum 1600%"
+        },
+        "fit": {
+          "meaning": "Centers both halves at 100% of the fitted size.",
+          "input": "Click",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "timeline": {
+          "meaning": "Selects the pair ending at this revision.",
+          "input": "Click a card.",
+          "required": "button",
+          "default": "",
+          "validation": "The first card has no previous revision."
+        },
+        "previous": {
+          "meaning": "Inspect the earlier revision. Both views move together.",
+          "input": "Wheel to zoom, drag to pan, double-click to fit.",
+          "required": "no",
+          "default": "Centered at fit",
+          "validation": "Requires a loaded two-panel picture."
+        },
+        "current": {
+          "meaning": "Inspect the later revision. Both views move together.",
+          "input": "Wheel to zoom, drag to pan, double-click to fit.",
+          "required": "no",
+          "default": "Centered at fit",
+          "validation": "Requires a loaded two-panel picture."
+        }
+      }
+    }
   }
 }

@@ -64,7 +64,7 @@ y se escribe en el log de auditoría de la ejecución como una entrada `ui_*` cu
 | **Sello de tiempo confiable** (casilla y dirección) | Activado por defecto. Pide a la autoridad RFC 3161 de esa dirección un sello de tiempo para el log de auditoría. | `ui_timestamp_changed` |
 | **Examinar…** junto a **Certificado de firma (.p12/.pfx)** | Elige su certificado. Cada informe PDF se firma entonces con él. Escriba la **Contraseña del certificado** en el campo de debajo. La contraseña solo se guarda en memoria y nunca se registra. | `ui_signing_certificate_changed` (solo la ruta) |
 | **Iniciar revisión** | Inicia la ejecución con los ajustes mostrados. | `ui_start_clicked` y luego toda la ejecución (ver [Dónde van las salidas](#dónde-van-las-salidas)) |
-| **Cancelar** | Se detiene después del archivo que se está leyendo y escribe informes parciales. | `item_cancelled`, `run_cancelled` |
+| **Cancelar** | Solicita detener el proceso. La admisión puede interrumpirse. PDFAuth comprueba la solicitud entre archivos y al calcular hashes. Solo durante la ejecución. El proceso puede acabar antes. Los informes pueden ser parciales. | Si se detecta `item_cancelled`, `run_cancelled` |
 | **Abrir informe** | Abre el informe de estadísticas (`statistics.<LANG>.html`) de la ejecución terminada. | Nada |
 | **Abrir carpeta de logs** | Abre la carpeta de logs de la ejecución. | Nada |
 | **Abrir informe de hashes** | Tras una ejecución con **Registrar primero la evidencia con RV HashInv**: abre el informe de estadísticas de rv-hashinv. | Nada |
@@ -73,6 +73,7 @@ y se escribe en el log de auditoría de la ejecución como una entrada `ui_*` cu
 | **-**, **+** y **Ajustar** (visor de revisiones) | Reducen, amplían y restablecen el zoom de las dos mitades de la imagen. La rueda del ratón también amplía y arrastrar desplaza. | Nada |
 | **ID de evidencia** (panel de resultado) | Tras una ejecución en una carpeta del caso, lista el ID de evidencia de cada elemento (E0001…) y su control contra el registro. Solo lectura. | Nada |
 | **Advertencias** (panel de resultado) | Lista los errores encontrados durante la ejecución. Solo lectura. | Nada aquí: la ejecución registra cada error como `item_error` |
+| **Cómo usar** (barra superior, a la derecha) | Abre la ayuda de esta ventana: para qué sirve, los pasos, cada campo (obligatorio u opcional, valor por defecto, qué escribir, qué lo hace no válido) y lo que escribe. **Cerrar** o Escape la cierra; **Abrir la guía** abre esta página desde la carpeta de instalación. Los campos obligatorios llevan ` *` en la ventana, y cada campo muestra su significado al pasar el ratón. | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 
 El sello de tiempo solo es cualificado en el sentido de eIDAS si la dirección de la TSA es la de un prestador
 cualificado de servicios de confianza (QTSP) inscrito en una lista de confianza de la UE; la dirección por defecto
@@ -81,8 +82,112 @@ cualificado de servicios de confianza (QTSP) inscrito en una lista de confianza 
 Los selectores (algoritmos de hash, idioma de los informes, idioma de la interfaz, formato de custodia) también se
 registran: `ui_hash_selection_changed`, `ui_language_changed`, `ui_interface_language_changed` y
 `ui_jurisdiction_changed`. En el visor de revisiones, los selectores **Archivo**, **Revisiones** y **Página** y las
-tarjetas de la línea de tiempo eligen lo que se muestra; antes de mostrar una imagen, el visor la compara con el hash
-del log de auditoría (verde: coincide; rojo: modificada tras la ejecución).
+tarjetas de la línea de tiempo eligen lo que se muestra. El visor compara la imagen cargada solo si tiene un hash registrado utilizable. La coincidencia solo se refiere a esa imagen.
+
+## Ayuda en la aplicación: los campos de la ventana
+
+El mismo texto que el panel **Cómo usar**, generado desde `i18n/es.json` (sección `help`): una prueba falla si ambos difieren.
+
+<!-- help:begin (generated from i18n help data: do not edit by hand) -->
+
+### RV PDFAuth - Revisión
+
+Busque indicios de cambios en PDF. Un hallazgo no demuestra falsificación ni su ausencia demuestra autenticidad.
+
+1. Añada archivos o carpetas, arrástrelos aquí o use rutas del registro de un caso.
+2. Elija uno o dos hashes. Revise los límites de comparación y la carpeta de salida.
+3. Elija los idiomas de informe y la firma. Desmarcar el sellado solo evita la solicitud del sello. Para evitar también la búsqueda de actualizaciones, defina RV_NO_UPDATE_CHECK=1 antes de iniciar la aplicación.
+4. Pulse Iniciar revisión. Revise los avisos y abra el informe o examine las revisiones.
+
+| Campo (como se ve) | Qué significa | ¿Obligatorio? | Qué escribir | No es válido si |
+| --- | --- | --- | --- | --- |
+| **Idioma de la interfaz** | Cambia el idioma de la ventana y de la ayuda. | Opcional (por defecto: English) | English, Español, Français | - |
+| **Agregar archivos…** | Añade archivos de evidencia a la lista. | Botón | Elija uno o varios archivos. | Se omiten las rutas repetidas. |
+| **Agregar carpeta…** | Añade una carpeta de evidencias. | Botón | Elija una carpeta. | Se omiten las rutas repetidas. |
+| **…o escriba / pegue una ruta y presione Enter** | Prepara una ruta. Pulse Intro para añadirla. | Opcional (por defecto: Vacío) | Archivo o carpeta | Se omiten las rutas vacías. |
+| **Agregar ruta** | Añade la ruta sin espacios exteriores ni comillas dobles externas. | Botón | Pulsar | Se omiten las rutas repetidas. |
+| **x** | Quita la fila de la lista. El archivo sigue en disco. | Botón | Pulsar | - |
+| **Incluir subcarpetas** | Incluye subcarpetas al analizar carpetas. | Opcional (por defecto: Activado) | Marcar o desmarcar | - |
+| **Carpeta del caso** | Vincula un caso compartido y fija el destino. Borre la ruta para desvincularlo. | Opcional (por defecto: Vacío salvo si se indica al inicio) | Ruta de carpeta | Un caso nuevo requiere un ID. Uno existente debe superar los controles. |
+| **Examinar…** | Elige la carpeta compartida del caso. | Botón | Pulsar | - |
+| **Registrar primero la evidencia con RV HashInv** | Ejecuta primero RV HashInv para registrar evidencias en el caso. | Opcional (por defecto: Desactivado) | Marcar o desmarcar | Requiere carpeta de caso, entradas explícitas y rv-hashinv disponible. |
+| **2. Algoritmos de hash (elija 1 o 2)** | Calcula hashes de cada entrada legible. El caso puede ajustar la selección para compartir un algoritmo con el registro. | Obligatorio | 1 o 2 (inicialmente sha256) | No se puede quitar el último ni añadir un tercero. |
+| **md5** | Incluye el hash md5. | Opcional (por defecto: Desactivado) | Marcar o desmarcar | Mantenga 1 o 2 seleccionados. |
+| **sha1** | Incluye el hash sha1. | Opcional (por defecto: Desactivado) | Marcar o desmarcar | Mantenga 1 o 2 seleccionados. |
+| **sha256** | Incluye el hash sha256. | Opcional (por defecto: Activado) | Marcar o desmarcar | Mantenga 1 o 2 seleccionados. |
+| **sha512** | Incluye el hash sha512. | Opcional (por defecto: Desactivado) | Marcar o desmarcar | Mantenga 1 o 2 seleccionados. |
+| **sha3-256** | Incluye el hash sha3-256. | Opcional (por defecto: Desactivado) | Marcar o desmarcar | Mantenga 1 o 2 seleccionados. |
+| **blake3** | Incluye el hash blake3. | Opcional (por defecto: Desactivado) | Marcar o desmarcar | Mantenga 1 o 2 seleccionados. |
+| **Extraer cada revisión (revisions/rev-NN.pdf)** | Guarda prefijos exactos de bytes en revisions/rev-NN.pdf. | Opcional (por defecto: Activado) | Marcar o desmarcar | Solo con varias revisiones y prefijos recuperables. |
+| **Volcado de objetos (objects.json)** | Guarda el árbol de objetos PDF en objects.json. | Opcional (por defecto: Activado) | Marcar o desmarcar | - |
+| **Comparación visual entre revisiones** | Compara revisiones consecutivas y guarda imágenes de páginas con cambios. | Opcional (por defecto: Activado) | Marcar o desmarcar | Requiere varias revisiones y renderizado correcto con PDFium. |
+| **PPP** | Fija la resolución de renderizado. | Opcional (por defecto: 110) | 72, 96, 110, 150, 200, 300 | Requiere comparación visual activa. |
+| **Máx. páginas** | Limita las páginas comunes comparadas por par. | Opcional (por defecto: 50) | 10, 25, 50, 100, 250, 500 | Requiere comparación visual activa. |
+| **Extraer archivos e imágenes incrustados** | Guarda flujos disponibles de adjuntos e imágenes en embedded/. | Opcional (por defecto: Activado) | Marcar o desmarcar | - |
+| **Tiempo máx. (s)** | Limita el tiempo del proceso por PDF en segundos. | Opcional (por defecto: 120) | 60, 120, 300, 600, 1800 | - |
+| **Memoria (MB)** | Fija el límite de memoria por PDF en MB. | Opcional (por defecto: 2048) | 1024, 2048, 4096, 8192, 16384 | - |
+| **Todos los archivos** | Solicita informes individuales de cada resultado. | Opcional (por defecto: Activado) | Seleccionar | - |
+| **Solo archivos señalados** | Omite informes individuales salvo si un hallazgo supera el nivel informativo. Las estadísticas incluyen todos los resultados. | Opcional (por defecto: Desactivado) | Seleccionar | - |
+| **Base de huellas adicional** | Añade huellas de editores a la comparación. | Opcional (por defecto: Vacío) | JSON (fingerprints export) | Si falta el archivo se detiene la ejecución. Solo una base cargada aporta huellas. |
+| **Examinar…** | Elige una base adicional de huellas. | Botón | JSON | El archivo debe existir. |
+| **Idioma de los informes** | Elige los idiomas de los informes independientemente de la ventana. | Opcional (por defecto: English) | English, Español, Français, Los tres (EN + ES + FR) | - |
+| **Carpeta de salida** | Fija el destino fuera de un caso. Un caso lo asigna automáticamente. | Obligatorio | Ruta de carpeta (rakvor-out) | No puede estar vacío fuera de un caso. El destino debe permitir escritura. |
+| **Examinar…** | Elige la carpeta de salida fuera de un caso. | Botón | Pulsar | - |
+| **Perito** | Identifica al perito en informes y registro. | Opcional (por defecto: Usuario de Windows, también si se deja vacío) | Nombre | - |
+| **ID del caso** | Identifica el caso en los informes. | Opcional (por defecto: Vacío (solo necesario para crear un caso)) | CASE-2026-014 | Si se indica, debe coincidir con el caso existente. |
+| **Formato de custodia** | Elige el formulario de custodia. Un caso existente fija su jurisdicción. | Opcional (por defecto: Colombia (Fiscalía)) | Colombia (Fiscalía), Francia (scellé) | - |
+| **Sello de tiempo confiable** | Solicita un sello RFC 3161 de la cabecera actual del registro antes de las estadísticas. Envía un hash por la red. | Opcional (por defecto: Activado) | Marcar o desmarcar | Un fallo genera un aviso. |
+| **Sello de tiempo confiable** | Fija la dirección del servidor de sellado. | Opcional (por defecto: http://timestamp.digicert.com) | URL RFC 3161 | Solo activo con el sellado activado. |
+| **Certificado de firma (.p12/.pfx)** | Indica el certificado y la clave privada para firmar informes PDF. | Opcional (por defecto: Vacío) | PKCS#12 (.p12, .pfx) | Un certificado ausente o ilegible detiene la ejecución. |
+| **Examinar…** | Elige el archivo de firma. | Botón | .p12, .pfx | El archivo debe existir. |
+| **Contraseña del certificado** | Desbloquea el archivo de firma. La contraseña se oculta y se excluye del registro. | Opcional (por defecto: Vacío) | Contraseña PKCS#12 | Una contraseña incorrecta impide cargar el certificado. |
+| **Iniciar revisión** | Inicia la revisión con los ajustes visibles. | Botón | Pulsar | Añada evidencias o elija un caso. Sin entradas, el registro aporta las rutas salvo si se activa la admisión. |
+| **Cancelar** | Solicita detener el proceso. La admisión puede interrumpirse. PDFAuth comprueba la solicitud entre archivos y al calcular hashes. | Botón | Pulsar | Solo durante la ejecución. El proceso puede acabar antes. Los informes pueden ser parciales. |
+| **ID de evidencia** | Muestra u oculta los ID del registro y los resultados de comparación. | Botón | Pulsar | Solo con resultados de caso. |
+| **Abrir informe** | Abre statistics.LANG.html en el primer idioma de informe. | Botón | Pulsar | Requiere resultados. |
+| **Abrir carpeta de logs** | Abre la carpeta de registros de esta ejecución. | Botón | Pulsar | Requiere resultados. |
+| **Abrir informe de hashes** | Abre statistics.LANG.html de HashInv en el idioma seleccionado (EN para la opción de todos) o la carpeta si falta. | Botón | Pulsar | Requiere la carpeta de informes de admisión. |
+| **Revisar revisiones** | Abre el visor de revisiones de esta fila. | Botón | Pulsar | Requiere varias revisiones o un par de revisiones. |
+| **Advertencias** | Muestra u oculta avisos de ejecución. | Botón | Pulsar | Solo si hay avisos. |
+
+Qué escribe y muestra:
+
+- En la carpeta de salida: logs/RUN-ID/ y reports/RUN-ID/. En un caso: logs/ y reports/ en runs/rv-pdfauth/RUN-ID/.
+- El análisis PDF se aplica a archivos con extensión .pdf o que empiezan por %PDF-. En un caso se comparan los elementos cuyo hash se obtuvo con el registro si se localiza una entrada.
+- La carpeta de registros contiene audit.jsonl y su copia legible sin verificar audit.log. Un sello obtenido añade timestamp-NNNNN.tsr y .json.
+- audit.jsonl registra hashes de environment.json y hashes.csv en la carpeta de registros, de informes generados y de archivos de análisis cuyo hash se pudo calcular.
+- Los informes incluyen statistics.json y statistics.LANG.html/.pdf. Los informes individuales en items/NNNNN-nombre/ incluyen technical.json, summary.json, custody.json y sus versiones .LANG.html/.pdf. Custodia usa ES y EN para Colombia, FR y EN para Francia.
+- Una verificación correcta de la cadena no detectó entradas editadas, eliminadas o reordenadas. Detectar truncamiento o reescritura total requiere una referencia externa.
+
+### Visor de revisiones
+
+Compare revisiones guardadas y lea los límites de cada hallazgo.
+
+1. Elija un archivo y un par o pulse una tarjeta posterior a la primera.
+2. Elija una página. En la imagen, use la rueda para ampliar y arrastre para mover ambas mitades.
+3. Revise el estado del hash de la imagen y los hallazgos antes de volver a los resultados.
+
+| Campo (como se ve) | Qué significa | ¿Obligatorio? | Qué escribir | No es válido si |
+| --- | --- | --- | --- | --- |
+| **Idioma de la interfaz** | Cambia el idioma de la ventana y de la ayuda. | Opcional (por defecto: English) | English, Español, Français | - |
+| **Volver a resultados** | Vuelve a la lista de resultados. | Botón | Pulsar | - |
+| **Archivo** | Elige un archivo con revisiones que comparar. | Opcional (por defecto: Fila seleccionada) | Seleccionar | - |
+| **Revisiones** | Elige revisiones consecutivas. | Opcional (por defecto: Primero con cambios o primero disponible) | Seleccionar | - |
+| **Página** | Elige una página comparada. Se restablecen el zoom y el desplazamiento. | Opcional (por defecto: Primera página con cambios o primera disponible) | Seleccionar | Vacío si no se compararon páginas. |
+| **-** | Divide el zoom común por 1,25. | Botón | Pulsar | Mínimo 50% |
+| **+** | Multiplica el zoom común por 1,25. | Botón | Pulsar | Máximo 1600% |
+| **Ajustar** | Centra ambas mitades al 100% del tamaño ajustado. | Botón | Pulsar | - |
+| **Línea de tiempo** | Elige el par que termina en esta revisión. | Botón | Pulse una tarjeta. | La primera tarjeta no tiene revisión anterior. |
+| **Anterior** | Examine la revisión anterior. Ambas vistas se mueven juntas. | Opcional (por defecto: Centrada y ajustada) | Rueda para ampliar, arrastre para mover y doble clic para ajustar. | Requiere una imagen cargada con dos paneles. |
+| **Actual** | Examine la revisión posterior. Ambas vistas se mueven juntas. | Opcional (por defecto: Centrada y ajustada) | Rueda para ampliar, arrastre para mover y doble clic para ajustar. | Requiere una imagen cargada con dos paneles. |
+
+Qué escribe y muestra:
+
+- La consulta no escribe informes. Una página con cambios puede tener un visual/rev-NN-vs-NN-page-NNN.png en la carpeta del elemento.
+- El visor compara la imagen cargada solo si tiene un hash registrado utilizable. La coincidencia solo se refiere a esa imagen.
+
+La evidencia nunca se modifica: las herramientas Rakvor solo la leen. Cada resultado es una señal, no un veredicto: dice lo que se observó, no lo que prueba.
+<!-- help:end -->
 
 ## Tarea 1: Analizar un PDF o una carpeta
 
@@ -212,9 +317,9 @@ desconocido.
 
 **Qué escribe:** nada. Solo lee.
 
-**Cómo leer el resultado:** `OK` (código de salida 0) significa que ninguna entrada se editó, borró ni reordenó, que
-cada token de sello de tiempo coincide, y que cada informe, revisión, imagen, `hashes.csv` y `environment.json` sigue
-teniendo el hash que registró el log. `BROKEN` (código de salida 3) lista un problema por línea. El código de salida 1
+**Cómo leer el resultado:** `OK` (código de salida 0) indica que las comprobaciones pasaron. Una verificación correcta de la cadena no detectó entradas editadas, eliminadas o reordenadas. Detectar truncamiento o reescritura total requiere una referencia externa.
+Los sellos de tiempo y hashes de salida comprobados coinciden con sus registros. No se verifica la copia legible audit.log.
+`BROKEN` (código de salida 3) lista un problema por línea. El código de salida 1
 significa que no se puede leer el log o el archivo `--tsa-ca`. La revocación del certificado de la TSA nunca se
 comprueba.
 
@@ -235,8 +340,8 @@ comprueba.
 
 **Qué escribe:** nada. Solo lee.
 
-**Cómo leer el resultado:** `OK` (código de salida 0) significa que el log del caso, el registro, el log de auditoría
-de cada ejecución (de cualquier herramienta Rakvor) y las salidas registradas por las ejecuciones están intactos. Las
+**Cómo leer el resultado:** `OK` (código de salida 0) indica que no falló ninguna comprobación del log del caso, el registro, los logs de ejecución ni las salidas registradas.
+Las
 advertencias (por ejemplo, una ejecución todavía en curso) se imprimen pero no hacen fallar la comprobación. `BROKEN`
 (código de salida 3) lista cada comprobación fallida. El código de salida 1 significa que la carpeta no es una carpeta
 de caso (no tiene `case.json`).
@@ -329,7 +434,7 @@ de productor, una base ilegible o un archivo de exportación que ya existe; el c
 
 | Código | Significado | Lo devuelve |
 | --- | --- | --- |
-| 0 | Terminado; ningún hallazgo de severidad alta (comandos de verificación: todo lo comprobado está intacto). | todos los comandos |
+| 0 | Terminado; ningún hallazgo de severidad alta (comandos de verificación: ninguna comprobación falló). | todos los comandos |
 | 1 | Error de ejecución: entrada no encontrada, salida no escribible, log del caso bloqueado, contraseña de certificado incorrecta, falta el archivo de `--fingerprints-db`, TSA inalcanzable (solo `timestamp`; `analyze` muestra `timestamp: pending` y continúa), carpeta que no es de caso, un self-test fallido, un archivo de huella que no es un PDF o un archivo de exportación que ya existe, o una comprobación de actualizaciones que no se pudo hacer. | `analyze`, `verify-log`, `verify-case`, `timestamp`, `self-test`, `fingerprints`, `update-check` |
 | 2 | Error de uso: opción desconocida, valor incorrecto, más de dos algoritmos, carpeta de caso de otro caso, ID de evidencia desconocido, categoría de huella desconocida. | todos los comandos (opción desconocida); `analyze`, `fingerprints learn` |
 | 3 | Al menos un hallazgo de severidad alta, un log roto, una comprobación del caso fallida o (para `update-check`) una versión más reciente. | `analyze`, `verify-log`, `verify-case`, `timestamp`, `update-check` |

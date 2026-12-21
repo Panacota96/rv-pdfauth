@@ -543,6 +543,492 @@
     "intake_hint": "(inventario de hashes y registro de evidencias por la herramienta de ingreso)",
     "intake_not_found": "rv-hashinv no encontrado (pase el ratón para ver detalles)",
     "intake_progress": "Ingreso (RV HashInv)",
-    "open_hash_report": "Abrir informe de hashes"
+    "open_hash_report": "Abrir informe de hashes",
+    "remove_mark": "x",
+    "zoom_out": "-",
+    "zoom_in": "+",
+    "md5": "md5",
+    "sha1": "sha1",
+    "sha256": "sha256",
+    "sha512": "sha512",
+    "sha3_256": "sha3-256",
+    "blake3": "blake3"
+  },
+  "help": {
+    "panel": {
+      "open": "Cómo usar",
+      "open_tip": "Ayuda de esta pantalla: para qué sirve, los pasos, cada campo (obligatorio u opcional) y lo que escribe.",
+      "title": "Cómo usar",
+      "close": "Cerrar",
+      "screens": "Pantalla:",
+      "purpose": "Para qué sirve esta pantalla",
+      "steps": "Pasos",
+      "fields": "Campos y botones",
+      "required_note": "Los campos marcados con * son obligatorios. Pase el ratón sobre un campo de la ventana para ver qué significa.",
+      "col_field": "Campo (como se ve)",
+      "col_meaning": "Qué significa",
+      "col_required": "¿Obligatorio?",
+      "col_input": "Qué escribir",
+      "col_validation": "No es válido si",
+      "yes": "Obligatorio",
+      "no": "Opcional",
+      "button": "Botón",
+      "default": "por defecto: %{value}",
+      "outputs": "Qué escribe y muestra",
+      "read_only": "La evidencia nunca se modifica: las herramientas Rakvor solo la leen. Cada resultado es una señal, no un veredicto: dice lo que se observó, no lo que prueba.",
+      "guide": "Guía completa (español)",
+      "guide_file": "quick-guide.es.md",
+      "guide_open": "Abrir la guía",
+      "guide_missing": "No se encuentra junto a este programa (copia portátil o compilación de desarrollo): vea docs/quick-guide.es.md en el zip de la versión o en el repositorio.",
+      "escape": "La tecla Escape también cierra este panel."
+    },
+    "main": {
+      "title": "RV PDFAuth - Revisión",
+      "purpose": "Busque indicios de cambios en PDF. Un hallazgo no demuestra falsificación ni su ausencia demuestra autenticidad.",
+      "steps": [
+        "Añada archivos o carpetas, arrástrelos aquí o use rutas del registro de un caso.",
+        "Elija uno o dos hashes. Revise los límites de comparación y la carpeta de salida.",
+        "Elija los idiomas de informe y la firma. Desmarcar el sellado solo evita la solicitud del sello. Para evitar también la búsqueda de actualizaciones, defina RV_NO_UPDATE_CHECK=1 antes de iniciar la aplicación.",
+        "Pulse Iniciar revisión. Revise los avisos y abra el informe o examine las revisiones."
+      ],
+      "outputs": [
+        "En la carpeta de salida: logs/RUN-ID/ y reports/RUN-ID/. En un caso: logs/ y reports/ en runs/rv-pdfauth/RUN-ID/.",
+        "El análisis PDF se aplica a archivos con extensión .pdf o que empiezan por %PDF-. En un caso se comparan los elementos cuyo hash se obtuvo con el registro si se localiza una entrada.",
+        "La carpeta de registros contiene audit.jsonl y su copia legible sin verificar audit.log. Un sello obtenido añade timestamp-NNNNN.tsr y .json.",
+        "audit.jsonl registra hashes de environment.json y hashes.csv en la carpeta de registros, de informes generados y de archivos de análisis cuyo hash se pudo calcular.",
+        "Los informes incluyen statistics.json y statistics.LANG.html/.pdf. Los informes individuales en items/NNNNN-nombre/ incluyen technical.json, summary.json, custody.json y sus versiones .LANG.html/.pdf. Custodia usa ES y EN para Colombia, FR y EN para Francia.",
+        "Una verificación correcta de la cadena no detectó entradas editadas, eliminadas o reordenadas. Detectar truncamiento o reescritura total requiere una referencia externa."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Cambia el idioma de la ventana y de la ayuda.",
+          "input": "English, Español, Français",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "add_files": {
+          "meaning": "Añade archivos de evidencia a la lista.",
+          "input": "Elija uno o varios archivos.",
+          "required": "button",
+          "default": "",
+          "validation": "Se omiten las rutas repetidas."
+        },
+        "add_folder": {
+          "meaning": "Añade una carpeta de evidencias.",
+          "input": "Elija una carpeta.",
+          "required": "button",
+          "default": "",
+          "validation": "Se omiten las rutas repetidas."
+        },
+        "path_hint": {
+          "meaning": "Prepara una ruta. Pulse Intro para añadirla.",
+          "input": "Archivo o carpeta",
+          "required": "no",
+          "default": "Vacío",
+          "validation": "Se omiten las rutas vacías."
+        },
+        "add_path": {
+          "meaning": "Añade la ruta sin espacios exteriores ni comillas dobles externas.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Se omiten las rutas repetidas."
+        },
+        "remove_input": {
+          "meaning": "Quita la fila de la lista. El archivo sigue en disco.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "subfolders": {
+          "meaning": "Incluye subcarpetas al analizar carpetas.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Activado",
+          "validation": ""
+        },
+        "case_dir": {
+          "meaning": "Vincula un caso compartido y fija el destino. Borre la ruta para desvincularlo.",
+          "input": "Ruta de carpeta",
+          "required": "no",
+          "default": "Vacío salvo si se indica al inicio",
+          "validation": "Un caso nuevo requiere un ID. Uno existente debe superar los controles."
+        },
+        "browse_case": {
+          "meaning": "Elige la carpeta compartida del caso.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "intake_hashinv": {
+          "meaning": "Ejecuta primero RV HashInv para registrar evidencias en el caso.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": "Requiere carpeta de caso, entradas explícitas y rv-hashinv disponible."
+        },
+        "hashes": {
+          "meaning": "Calcula hashes de cada entrada legible. El caso puede ajustar la selección para compartir un algoritmo con el registro.",
+          "input": "1 o 2 (inicialmente sha256)",
+          "required": "yes",
+          "default": "sha256",
+          "validation": "No se puede quitar el último ni añadir un tercero."
+        },
+        "md5": {
+          "meaning": "Incluye el hash md5.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": "Mantenga 1 o 2 seleccionados."
+        },
+        "sha1": {
+          "meaning": "Incluye el hash sha1.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": "Mantenga 1 o 2 seleccionados."
+        },
+        "sha256": {
+          "meaning": "Incluye el hash sha256.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Activado",
+          "validation": "Mantenga 1 o 2 seleccionados."
+        },
+        "sha512": {
+          "meaning": "Incluye el hash sha512.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": "Mantenga 1 o 2 seleccionados."
+        },
+        "sha3_256": {
+          "meaning": "Incluye el hash sha3-256.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": "Mantenga 1 o 2 seleccionados."
+        },
+        "blake3": {
+          "meaning": "Incluye el hash blake3.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": "Mantenga 1 o 2 seleccionados."
+        },
+        "opt_revisions": {
+          "meaning": "Guarda prefijos exactos de bytes en revisions/rev-NN.pdf.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Activado",
+          "validation": "Solo con varias revisiones y prefijos recuperables."
+        },
+        "opt_objects": {
+          "meaning": "Guarda el árbol de objetos PDF en objects.json.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Activado",
+          "validation": ""
+        },
+        "opt_visual": {
+          "meaning": "Compara revisiones consecutivas y guarda imágenes de páginas con cambios.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Activado",
+          "validation": "Requiere varias revisiones y renderizado correcto con PDFium."
+        },
+        "opt_dpi": {
+          "meaning": "Fija la resolución de renderizado.",
+          "input": "72, 96, 110, 150, 200, 300",
+          "required": "no",
+          "default": "110",
+          "validation": "Requiere comparación visual activa."
+        },
+        "opt_max_pages": {
+          "meaning": "Limita las páginas comunes comparadas por par.",
+          "input": "10, 25, 50, 100, 250, 500",
+          "required": "no",
+          "default": "50",
+          "validation": "Requiere comparación visual activa."
+        },
+        "opt_embedded": {
+          "meaning": "Guarda flujos disponibles de adjuntos e imágenes en embedded/.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Activado",
+          "validation": ""
+        },
+        "opt_timeout": {
+          "meaning": "Limita el tiempo del proceso por PDF en segundos.",
+          "input": "60, 120, 300, 600, 1800",
+          "required": "no",
+          "default": "120",
+          "validation": ""
+        },
+        "opt_memory": {
+          "meaning": "Fija el límite de memoria por PDF en MB.",
+          "input": "1024, 2048, 4096, 8192, 16384",
+          "required": "no",
+          "default": "2048",
+          "validation": ""
+        },
+        "opt_reports_all": {
+          "meaning": "Solicita informes individuales de cada resultado.",
+          "input": "Seleccionar",
+          "required": "no",
+          "default": "Activado",
+          "validation": ""
+        },
+        "opt_reports_flagged": {
+          "meaning": "Omite informes individuales salvo si un hallazgo supera el nivel informativo. Las estadísticas incluyen todos los resultados.",
+          "input": "Seleccionar",
+          "required": "no",
+          "default": "Desactivado",
+          "validation": ""
+        },
+        "opt_fp_db": {
+          "meaning": "Añade huellas de editores a la comparación.",
+          "input": "JSON (fingerprints export)",
+          "required": "no",
+          "default": "Vacío",
+          "validation": "Si falta el archivo se detiene la ejecución. Solo una base cargada aporta huellas."
+        },
+        "browse_fp": {
+          "meaning": "Elige una base adicional de huellas.",
+          "input": "JSON",
+          "required": "button",
+          "default": "",
+          "validation": "El archivo debe existir."
+        },
+        "report_lang": {
+          "meaning": "Elige los idiomas de los informes independientemente de la ventana.",
+          "input": "English, Español, Français, Los tres (EN + ES + FR)",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "out_dir": {
+          "meaning": "Fija el destino fuera de un caso. Un caso lo asigna automáticamente.",
+          "input": "Ruta de carpeta (rakvor-out)",
+          "required": "yes",
+          "default": "rakvor-out",
+          "validation": "No puede estar vacío fuera de un caso. El destino debe permitir escritura."
+        },
+        "browse_out": {
+          "meaning": "Elige la carpeta de salida fuera de un caso.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "examiner": {
+          "meaning": "Identifica al perito en informes y registro.",
+          "input": "Nombre",
+          "required": "no",
+          "default": "Usuario de Windows, también si se deja vacío",
+          "validation": ""
+        },
+        "case": {
+          "meaning": "Identifica el caso en los informes.",
+          "input": "CASE-2026-014",
+          "required": "no",
+          "default": "Vacío (solo necesario para crear un caso)",
+          "validation": "Si se indica, debe coincidir con el caso existente."
+        },
+        "jurisdiction": {
+          "meaning": "Elige el formulario de custodia. Un caso existente fija su jurisdicción.",
+          "input": "Colombia (Fiscalía), Francia (scellé)",
+          "required": "no",
+          "default": "Colombia (Fiscalía)",
+          "validation": ""
+        },
+        "tsa": {
+          "meaning": "Solicita un sello RFC 3161 de la cabecera actual del registro antes de las estadísticas. Envía un hash por la red.",
+          "input": "Marcar o desmarcar",
+          "required": "no",
+          "default": "Activado",
+          "validation": "Un fallo genera un aviso."
+        },
+        "tsa_url": {
+          "meaning": "Fija la dirección del servidor de sellado.",
+          "input": "URL RFC 3161",
+          "required": "no",
+          "default": "http://timestamp.digicert.com",
+          "validation": "Solo activo con el sellado activado."
+        },
+        "sign_cert": {
+          "meaning": "Indica el certificado y la clave privada para firmar informes PDF.",
+          "input": "PKCS#12 (.p12, .pfx)",
+          "required": "no",
+          "default": "Vacío",
+          "validation": "Un certificado ausente o ilegible detiene la ejecución."
+        },
+        "browse_cert": {
+          "meaning": "Elige el archivo de firma.",
+          "input": ".p12, .pfx",
+          "required": "button",
+          "default": "",
+          "validation": "El archivo debe existir."
+        },
+        "sign_pass": {
+          "meaning": "Desbloquea el archivo de firma. La contraseña se oculta y se excluye del registro.",
+          "input": "Contraseña PKCS#12",
+          "required": "no",
+          "default": "Vacío",
+          "validation": "Una contraseña incorrecta impide cargar el certificado."
+        },
+        "start": {
+          "meaning": "Inicia la revisión con los ajustes visibles.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Añada evidencias o elija un caso. Sin entradas, el registro aporta las rutas salvo si se activa la admisión."
+        },
+        "cancel": {
+          "meaning": "Solicita detener el proceso. La admisión puede interrumpirse. PDFAuth comprueba la solicitud entre archivos y al calcular hashes.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Solo durante la ejecución. El proceso puede acabar antes. Los informes pueden ser parciales."
+        },
+        "evidence_ids": {
+          "meaning": "Muestra u oculta los ID del registro y los resultados de comparación.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Solo con resultados de caso."
+        },
+        "open_report": {
+          "meaning": "Abre statistics.LANG.html en el primer idioma de informe.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Requiere resultados."
+        },
+        "open_logs": {
+          "meaning": "Abre la carpeta de registros de esta ejecución.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Requiere resultados."
+        },
+        "open_hash_report": {
+          "meaning": "Abre statistics.LANG.html de HashInv en el idioma seleccionado (EN para la opción de todos) o la carpeta si falta.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Requiere la carpeta de informes de admisión."
+        },
+        "review": {
+          "meaning": "Abre el visor de revisiones de esta fila.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Requiere varias revisiones o un par de revisiones."
+        },
+        "warnings": {
+          "meaning": "Muestra u oculta avisos de ejecución.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Solo si hay avisos."
+        }
+      }
+    },
+    "viewer": {
+      "title": "Visor de revisiones",
+      "purpose": "Compare revisiones guardadas y lea los límites de cada hallazgo.",
+      "steps": [
+        "Elija un archivo y un par o pulse una tarjeta posterior a la primera.",
+        "Elija una página. En la imagen, use la rueda para ampliar y arrastre para mover ambas mitades.",
+        "Revise el estado del hash de la imagen y los hallazgos antes de volver a los resultados."
+      ],
+      "outputs": [
+        "La consulta no escribe informes. Una página con cambios puede tener un visual/rev-NN-vs-NN-page-NNN.png en la carpeta del elemento.",
+        "El visor compara la imagen cargada solo si tiene un hash registrado utilizable. La coincidencia solo se refiere a esa imagen."
+      ],
+      "field": {
+        "ui_lang": {
+          "meaning": "Cambia el idioma de la ventana y de la ayuda.",
+          "input": "English, Español, Français",
+          "required": "no",
+          "default": "English",
+          "validation": ""
+        },
+        "back": {
+          "meaning": "Vuelve a la lista de resultados.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "item": {
+          "meaning": "Elige un archivo con revisiones que comparar.",
+          "input": "Seleccionar",
+          "required": "no",
+          "default": "Fila seleccionada",
+          "validation": ""
+        },
+        "pair": {
+          "meaning": "Elige revisiones consecutivas.",
+          "input": "Seleccionar",
+          "required": "no",
+          "default": "Primero con cambios o primero disponible",
+          "validation": ""
+        },
+        "page": {
+          "meaning": "Elige una página comparada. Se restablecen el zoom y el desplazamiento.",
+          "input": "Seleccionar",
+          "required": "no",
+          "default": "Primera página con cambios o primera disponible",
+          "validation": "Vacío si no se compararon páginas."
+        },
+        "zoom_out": {
+          "meaning": "Divide el zoom común por 1,25.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Mínimo 50%"
+        },
+        "zoom_in": {
+          "meaning": "Multiplica el zoom común por 1,25.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": "Máximo 1600%"
+        },
+        "fit": {
+          "meaning": "Centra ambas mitades al 100% del tamaño ajustado.",
+          "input": "Pulsar",
+          "required": "button",
+          "default": "",
+          "validation": ""
+        },
+        "timeline": {
+          "meaning": "Elige el par que termina en esta revisión.",
+          "input": "Pulse una tarjeta.",
+          "required": "button",
+          "default": "",
+          "validation": "La primera tarjeta no tiene revisión anterior."
+        },
+        "previous": {
+          "meaning": "Examine la revisión anterior. Ambas vistas se mueven juntas.",
+          "input": "Rueda para ampliar, arrastre para mover y doble clic para ajustar.",
+          "required": "no",
+          "default": "Centrada y ajustada",
+          "validation": "Requiere una imagen cargada con dos paneles."
+        },
+        "current": {
+          "meaning": "Examine la revisión posterior. Ambas vistas se mueven juntas.",
+          "input": "Rueda para ampliar, arrastre para mover y doble clic para ajustar.",
+          "required": "no",
+          "default": "Centrada y ajustada",
+          "validation": "Requiere una imagen cargada con dos paneles."
+        }
+      }
+    }
   }
 }

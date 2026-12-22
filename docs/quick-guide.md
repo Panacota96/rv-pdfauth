@@ -134,7 +134,7 @@ Look for signs of changes in PDFs. A finding cannot establish forgery, and a cle
 | **Custody form** | Selects the custody form. An existing case sets its jurisdiction. | Optional (default: Colombia (Fiscalía)) | Colombia (Fiscalía), France (scellé) | - |
 | **Trusted timestamp** | Requests an RFC 3161 timestamp for the current audit head before statistics. Sends a digest over the network. | Optional (default: On) | Tick or clear | Failure produces a warning. |
 | **Trusted timestamp** | Sets the timestamp server address. | Optional (default: http://timestamp.digicert.com) | URL RFC 3161 | Only active when timestamping is enabled. |
-| **Signing certificate (.p12/.pfx)** | Selects a certificate and private key to sign PDF reports. | Optional (default: Empty) | PKCS#12 (.p12, .pfx) | A missing or unreadable certificate stops the run. |
+| **Signing certificate (.p12/.pfx)** | Selects a certificate and private key to sign PDF reports. The file must contain an RSA private key. | Optional (default: Empty) | PKCS#12 (.p12, .pfx) | A missing or unreadable certificate stops the run. |
 | **Browse…** | Chooses the signing file. | Button | .p12, .pfx | The file must exist. |
 | **Certificate password** | Unlocks the signing file. The password is masked and excluded from the log. | Optional (default: Empty) | PKCS#12 password | A wrong password stops certificate loading. |
 | **Start review** | Starts the review with the displayed settings. | Button | Click | Add evidence or choose a case. Without inputs the case registry supplies paths unless intake is on. |

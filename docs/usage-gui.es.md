@@ -31,6 +31,8 @@ flowchart LR
     D --> T["texto al pasar el ratón y * en<br/>los campos obligatorios"]
 ```
 
+El recorrido de carpetas omite los enlaces simbólicos, las uniones (junctions) y los archivos especiales. La advertencia y el informe estadístico muestran la cantidad. La aplicación enumera hasta tres ejemplos y `audit.jsonl` registra cada entrada omitida. Durante una ejecución, la ventana ignora los archivos y carpetas que se suelten en ella y muestra un aviso. Si el proceso de trabajo se detiene de forma inesperada, la aplicación marca la ejecución como fallida. Su carpeta está incompleta.
+
 El panel se abre en la pantalla actual. Puede alternar entre la ayuda de revisión y la del visor sin salir del trabajo.
 
 ## Flujo de trabajo

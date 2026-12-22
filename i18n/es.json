@@ -44,6 +44,7 @@
     "page": "Página",
     "of": "de",
     "generated_by": "Generado por",
+    "input_entries_skipped": "Aviso. Enlaces y archivos especiales omitidos ({count}). Consulte audit.jsonl.",
     "cancelled_note": "El usuario canceló la ejecución; solo se informan los elementos procesados antes de la cancelación.",
     "none": "Ninguno",
     "unknown": "desconocido",
@@ -467,6 +468,7 @@
     "sign_pass": "Contraseña del certificado",
     "start": "Iniciar revisión",
     "cancel": "Cancelar",
+    "drop_ignored_running": "Se han ignorado los archivos soltados porque hay una revisión en curso.",
     "cancelling": "Cancelando: se termina el archivo actual y se escriben informes parciales…",
     "files": "archivos",
     "elapsed": "Tiempo transcurrido",
@@ -479,6 +481,7 @@
     "findings": "hallazgos",
     "open_report": "Abrir informe",
     "open_logs": "Abrir carpeta de logs",
+    "worker_interrupted": "El proceso se detuvo de forma inesperada. La carpeta de la ejecución está incompleta.",
     "warnings": "Advertencias",
     "lang_all": "Los tres (EN + ES + FR)",
     "options": "3. Opciones",
@@ -579,6 +582,7 @@
       "guide": "Guía completa (español)",
       "guide_file": "quick-guide.es.md",
       "guide_open": "Abrir la guía",
+      "guide_launch_failed": "No se pudo iniciar el visor de la guía.",
       "guide_missing": "No se encuentra junto a este programa (copia portátil o compilación de desarrollo): vea docs/quick-guide.es.md en el zip de la versión o en el repositorio.",
       "escape": "La tecla Escape también cierra este panel."
     },
@@ -860,7 +864,7 @@
           "validation": "Solo activo con el sellado activado."
         },
         "sign_cert": {
-          "meaning": "Indica el certificado y la clave privada para firmar informes PDF.",
+          "meaning": "Indica el certificado y la clave privada para firmar informes PDF. El archivo debe contener una clave privada RSA.",
           "input": "PKCS#12 (.p12, .pfx)",
           "required": "no",
           "default": "Vacío",

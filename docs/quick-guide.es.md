@@ -138,7 +138,7 @@ Busque indicios de cambios en PDF. Un hallazgo no demuestra falsificación ni su
 | **Formato de custodia** | Elige el formulario de custodia. Un caso existente fija su jurisdicción. | Opcional (por defecto: Colombia (Fiscalía)) | Colombia (Fiscalía), Francia (scellé) | - |
 | **Sello de tiempo confiable** | Solicita un sello RFC 3161 de la cabecera actual del registro antes de las estadísticas. Envía un hash por la red. | Opcional (por defecto: Activado) | Marcar o desmarcar | Un fallo genera un aviso. |
 | **Sello de tiempo confiable** | Fija la dirección del servidor de sellado. | Opcional (por defecto: http://timestamp.digicert.com) | URL RFC 3161 | Solo activo con el sellado activado. |
-| **Certificado de firma (.p12/.pfx)** | Indica el certificado y la clave privada para firmar informes PDF. | Opcional (por defecto: Vacío) | PKCS#12 (.p12, .pfx) | Un certificado ausente o ilegible detiene la ejecución. |
+| **Certificado de firma (.p12/.pfx)** | Indica el certificado y la clave privada para firmar informes PDF. El archivo debe contener una clave privada RSA. | Opcional (por defecto: Vacío) | PKCS#12 (.p12, .pfx) | Un certificado ausente o ilegible detiene la ejecución. |
 | **Examinar…** | Elige el archivo de firma. | Botón | .p12, .pfx | El archivo debe existir. |
 | **Contraseña del certificado** | Desbloquea el archivo de firma. La contraseña se oculta y se excluye del registro. | Opcional (por defecto: Vacío) | Contraseña PKCS#12 | Una contraseña incorrecta impide cargar el certificado. |
 | **Iniciar revisión** | Inicia la revisión con los ajustes visibles. | Botón | Pulsar | Añada evidencias o elija un caso. Sin entradas, el registro aporta las rutas salvo si se activa la admisión. |

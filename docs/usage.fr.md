@@ -288,7 +288,7 @@ d'élément, constatation, empreinte de sortie et empreinte de rapport par élé
 | TSA joignable | `timestamp_obtained` ; fichiers `timestamp-NNNNN.tsr` et `.json` dans le dossier des journaux ; le rapport de statistiques affiche l'heure | Vérifiez avec OpenSSL (ci-dessous) |
 | Hors ligne | `timestamp_pending` ; l'exécution se termine ; avertissement sur le rapport de statistiques | Plus tard, en ligne : `rv-pdfauth timestamp <log folder>` |
 | `--no-timestamp` / `RV_NO_TIMESTAMP=1` / GUI décochée | Aucune demande | Utilisez `rv-pdfauth timestamp` plus tard si nécessaire |
-| Chaîne rompue | `rv-pdfauth timestamp` refuse (code 3) : aucun horodatage n'est ajouté à un journal rompu | Enquêtez ; ne réparez pas |
+| Chaîne rompue | `rv-pdfauth timestamp` refuse (code 3) : aucun horodatage n'est ajouté à un journal dont la chaîne est rompue | Enquêtez ; ne réparez pas |
 
 `rv-pdfauth verify-log` vérifie l'empreinte du jeton, qu'il couvre la tête consignée, et la signature CMS de la TSA
 (certificat signataire dans le jeton, liaison ESS, condensé du message, signature RSA, usage de clé critique et

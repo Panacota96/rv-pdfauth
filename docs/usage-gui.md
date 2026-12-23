@@ -58,7 +58,7 @@ flowchart TD
 | **4. Reports** | Language (English, Español, Français, or all three), output folder, examiner name (defaults to your Windows user), optional case ID. |
 | **5. Trust** | *Trusted timestamp* (on by default; TSA address editable), *Certificate…* to pick your `.p12`/`.pfx` and its password (kept in memory only, never logged) so every PDF is signed, and *Custody form* (Colombia / France). |
 | **Interface language** | Top-right selector: English, Español, Français. Changes every label immediately; independent of the report language. |
-| **Start review / Cancel** | Add evidence or choose a case. Without inputs the case registry supplies paths unless intake is on. Outside a case, fill in the output folder. The destination must allow writing. Requests a stop. Intake may be terminated. PDFAuth checks between files and during hashing. |
+| **Start review / Cancel** | Add evidence or choose a case. Without inputs the case registry supplies paths unless intake is on. Outside a case, fill in the output folder. The destination must allow writing. Requests a stop. Intake may be terminated. PDFAuth checks between files and during hashing. Closing the window during a run also cancels it: the window stays until the partial reports and the audit log are complete (a pending timestamp request can take up to 15 seconds, and a file on a storage device that does not answer, longer). If the run itself fails or the case log cannot be completed, the error is shown and you close the window again. |
 | **Progress** | Bar by bytes processed, `files done / total`, elapsed time (always moving) and estimated time remaining. The file being read is shown below. |
 | **Result** | Counts by severity, **Open report** (statistics page in your language), **Open log folder**, and the **Results** table: one row per file with its status, number of findings (and the highest severity) and number of revisions. **Review revisions** is enabled for files with two or more revisions. |
 
@@ -134,6 +134,7 @@ with the time it happened (`at_utc`):
 | Press Start | `ui_start_clicked` (final settings, including all options) |
 | Open help, switch screens, request the guide or close help | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 | Cancellation detected during hashing or between files | `item_cancelled` (during hashing), `run_cancelled` |
+| Close the window during a run | `run_cancelled` if files were still being processed, then `run_finished` |
 
 Help events stay in memory until the next run starts. Closing the app first discards them.
 

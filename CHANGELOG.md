@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries are generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by release-please and reviewed by a human.
 
+## [0.6.0](https://github.com/Panacota96/rv-pdfauth/compare/v0.5.4...v0.6.0) (2026-12-23)
+
+
+### Features
+
+* **gui:** add in-app "How to use" help (R-045) ([#39](https://github.com/Panacota96/rv-pdfauth/issues/39)) ([09a479e](https://github.com/Panacota96/rv-pdfauth/commit/09a479ebe783f75ca25c121474813e7dbf606168))
+
+
+### Bug Fixes
+
+* **gui:** never show a run under another case ([#43](https://github.com/Panacota96/rv-pdfauth/issues/43)) ([d25f33c](https://github.com/Panacota96/rv-pdfauth/commit/d25f33c0990d546ced493ef1986348311e68b05a))
+* report dead workers, skipped links and files dropped during a run ([#42](https://github.com/Panacota96/rv-pdfauth/issues/42)) ([eeed4bf](https://github.com/Panacota96/rv-pdfauth/commit/eeed4bf5a38c720d7192a72c7c57ef58a0e89b32))
+
 ## [0.5.4](https://github.com/Panacota96/rv-pdfauth/compare/v0.5.3...v0.5.4) (2026-12-15)
 
 

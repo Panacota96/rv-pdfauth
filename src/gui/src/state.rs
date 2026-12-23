@@ -127,6 +127,8 @@ pub struct GuiState {
     pub out_dir: String,
     pub actor: String,
     pub case_id: String,
+    /// The case ID the run on screen was started with.
+    run_case_id: String,
     pub phase: Phase,
     pub progress: Progress,
     pub current_item: String,
@@ -173,6 +175,7 @@ impl Default for GuiState {
             out_dir: "rakvor-out".into(),
             actor: rv_pdfauth_core::env::os_user(),
             case_id: String::new(),
+            run_case_id: String::new(),
             phase: Phase::Idle,
             progress: Progress::default(),
             current_item: String::new(),
@@ -638,6 +641,17 @@ impl GuiState {
         })
     }
 
+    /// Clears a finished run whose case ID is no longer the one in the window. True when it did.
+    pub fn clear_stale_run(&mut self) -> bool {
+        let stale = self.phase != Phase::Idle
+            && !self.is_running()
+            && self.case_id.trim() != self.run_case_id;
+        if stale {
+            self.clear_run();
+        }
+        stale
+    }
+
     /// Removes everything shown about the last run; its files stay where they were written.
     fn clear_run(&mut self) {
         self.phase = Phase::Idle;
@@ -654,6 +668,7 @@ impl GuiState {
 
     pub fn start(&mut self) {
         self.clear_run();
+        self.run_case_id = self.case_id.trim().to_string();
         self.phase = Phase::Running;
         // Recorded actions now belong to this run's audit log.
         self.ui_actions.clear();
@@ -1385,10 +1400,33 @@ mod tests {
         s.warnings.push("from case A".into());
         s.viewer.open = true;
         assert!(s.outcome.is_some() && !s.evidence.is_empty());
+        s.case_id = " ".into();
+        assert!(!s.clear_stale_run() && s.outcome.is_some());
         s.set_case_dir("case-b");
         assert!(s.outcome.is_none() && s.evidence.is_empty() && s.warnings.is_empty());
         assert!(s.current_item.is_empty() && s.phase == Phase::Idle);
         assert!(!s.viewer.open);
+        // The ID alone changes: the folder is the same.
+        s.start();
+        s.apply(&Event::RunFinished {
+            items: 4,
+            bytes: 400,
+            errors: 0,
+            elapsed_ms: 8000,
+            high: 0,
+            medium: 0,
+            low: 0,
+            info: 0,
+            report_dir: "out/reports/R".into(),
+            log_dir: "out/logs/R".into(),
+            cancelled: false,
+        });
+        assert!(!s.clear_stale_run() && s.outcome.is_some());
+        s.case_id = "B".into();
+        assert!(s.clear_stale_run() && s.outcome.is_none());
+        s.start();
+        s.case_id = "C".into();
+        assert!(!s.clear_stale_run() && s.is_running());
     }
 
     #[test]

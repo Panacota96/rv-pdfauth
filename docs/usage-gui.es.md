@@ -61,7 +61,7 @@ flowchart TD
 | **4. Informes** | Idioma (English, Español, Français o los tres), carpeta de salida, nombre del perito (por defecto su usuario de Windows), ID del caso opcional. |
 | **5. Confianza** | *Sello de tiempo confiable* (activado por defecto; la dirección de la TSA se puede editar), *Certificate…* para elegir su `.p12`/`.pfx` y su contraseña (solo en memoria, nunca se registra) para firmar cada PDF, y *Formato de custodia* (Colombia / Francia). |
 | **Idioma de la interfaz** | Selector arriba a la derecha: English, Español, Français. Cambia todas las etiquetas de inmediato; es independiente del idioma de los informes. |
-| **Iniciar revisión / Cancelar** | Añada evidencias o elija un caso. Sin entradas, el registro aporta las rutas salvo si se activa la admisión. Fuera de un caso, indique la carpeta de salida. El destino debe permitir escritura. Solicita detener el proceso. La admisión puede interrumpirse. PDFAuth comprueba la solicitud entre archivos y al calcular hashes. |
+| **Iniciar revisión / Cancelar** | Añada evidencias o elija un caso. Sin entradas, el registro aporta las rutas salvo si se activa la admisión. Fuera de un caso, indique la carpeta de salida. El destino debe permitir escritura. Solicita detener el proceso. La admisión puede interrumpirse. PDFAuth comprueba la solicitud entre archivos y al calcular hashes. Cerrar la ventana durante una ejecución también la cancela: la ventana sigue abierta hasta completar los informes parciales y el registro de auditoría (una solicitud de sello de tiempo pendiente puede tardar hasta 15 segundos, y un archivo en un almacenamiento que no responde, más). Si la propia ejecución falla o no se puede completar el registro del caso, se muestra el error y hay que cerrar la ventana otra vez. |
 | **Progreso** | Barra por bytes procesados, `archivos hechos / total`, tiempo transcurrido (siempre en movimiento) y tiempo restante estimado. Debajo se muestra el archivo que se está leyendo. |
 | **Resultado** | Conteos por severidad, **Abrir informe** (página de estadísticas en su idioma), **Abrir carpeta de logs** y la tabla **Resultados**: una fila por archivo con su estado, el número de hallazgos (y la severidad más alta) y el número de revisiones. **Revisar revisiones** se habilita para los archivos con dos o más revisiones. |
 
@@ -140,6 +140,7 @@ log de auditoría, cada una con la hora en que ocurrió (`at_utc`):
 | Pulsar Iniciar | `ui_start_clicked` (ajustes finales, incluidas todas las opciones) |
 | Abrir la ayuda, cambiar de pantalla, solicitar la guía o cerrar la ayuda | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 | Cancelación detectada al calcular hashes o entre archivos | `item_cancelled` (durante el cálculo del hash), `run_cancelled` |
+| Cerrar la ventana durante una ejecución | `run_cancelled` si aún se procesaban archivos, y después `run_finished` |
 
 Los eventos de ayuda se conservan en memoria hasta que se inicia la siguiente ejecución. Si se cierra antes la aplicación, se pierden.
 

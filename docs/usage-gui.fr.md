@@ -61,7 +61,7 @@ flowchart TD
 | **4. Rapports** | Langue (English, Español, Français, ou les trois), dossier de sortie, nom de l'expert (par défaut votre utilisateur Windows), référence du dossier facultative. |
 | **5. Confiance** | *Horodatage de confiance* (activé par défaut ; adresse de la TSA modifiable), *Certificate…* pour choisir votre `.p12`/`.pfx` et son mot de passe (gardé en mémoire seulement, jamais journalisé) afin de signer chaque PDF, et *Fiche de possession* (Colombie / France). |
 | **Langue de l'interface** | Sélecteur en haut à droite : English, Español, Français. Change immédiatement tous les libellés ; indépendant de la langue des rapports. |
-| **Lancer l'analyse / Annuler** | Ajoutez des preuves ou choisissez une affaire. Sans entrées, le registre fournit les chemins sauf si la collecte est activée. Hors affaire, indiquez le dossier de sortie. La destination doit permettre l'écriture. Demande un arrêt. La collecte peut être interrompue. PDFAuth vérifie la demande entre les fichiers et pendant le calcul des empreintes. |
+| **Lancer l'analyse / Annuler** | Ajoutez des preuves ou choisissez une affaire. Sans entrées, le registre fournit les chemins sauf si la collecte est activée. Hors affaire, indiquez le dossier de sortie. La destination doit permettre l'écriture. Demande un arrêt. La collecte peut être interrompue. PDFAuth vérifie la demande entre les fichiers et pendant le calcul des empreintes. Fermer la fenêtre pendant une exécution l'annule aussi : la fenêtre reste ouverte jusqu'à ce que les rapports partiels et le journal d'audit soient complets (une demande d'horodatage en cours peut prendre jusqu'à 15 secondes, et un fichier sur un stockage qui ne répond pas, davantage). Si l'exécution elle-même échoue ou si le journal de l'affaire ne peut pas être complété, l'erreur s'affiche et il faut refermer la fenêtre. |
 | **Progression** | Barre selon les octets traités, `fichiers traités / total`, temps écoulé (toujours en mouvement) et temps restant estimé. Le fichier en cours de lecture s'affiche en dessous. |
 | **Résultat** | Nombre par gravité, **Ouvrir le rapport** (page des statistiques dans votre langue), **Ouvrir le dossier des journaux** et le tableau **Résultats** : une ligne par fichier avec son état, le nombre de constatations (et la gravité la plus élevée) et le nombre de révisions. **Examiner les révisions** est actif pour les fichiers de deux révisions ou plus. |
 
@@ -142,6 +142,7 @@ d'audit, chacun avec l'heure à laquelle il a eu lieu (`at_utc`) :
 | Appuyer sur Lancer | `ui_start_clicked` (réglages finaux, toutes les options comprises) |
 | Ouvrir l'aide, changer de page, demander le guide ou fermer l'aide | `ui_help_opened`, `ui_help_screen_selected`, `ui_help_guide_opened`, `ui_help_closed` |
 | Annulation détectée pendant le calcul des empreintes ou entre les fichiers | `item_cancelled` (pendant le calcul), `run_cancelled` |
+| Fermer la fenêtre pendant une exécution | `run_cancelled` si des fichiers étaient encore en cours de traitement, puis `run_finished` |
 
 Les événements d'aide restent en mémoire jusqu'au lancement du traitement suivant. Fermer l'application avant ce lancement les efface.
 

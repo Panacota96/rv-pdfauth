@@ -283,7 +283,7 @@ evidencia, hallazgo, hash de salida y hash de informe por elemento registrado an
 | TSA accesible | `timestamp_obtained`; archivos `timestamp-NNNNN.tsr` y `.json` en la carpeta de logs; el informe de estadísticas muestra la hora | Verifique con OpenSSL (abajo) |
 | Sin red | `timestamp_pending`; la ejecución termina; advertencia en el informe de estadísticas | Más tarde, con red: `rv-pdfauth timestamp <log folder>` |
 | `--no-timestamp` / `RV_NO_TIMESTAMP=1` / GUI desmarcada | Sin solicitud | Use `rv-pdfauth timestamp` más tarde si hace falta |
-| Cadena rota | `rv-pdfauth timestamp` se niega (código 3): a un log roto no se le agrega ningún sello de tiempo | Investigue; no repare |
+| Cadena rota | `rv-pdfauth timestamp` se niega (código 3): a un log con la cadena rota no se le agrega ningún sello de tiempo | Investigue; no repare |
 
 `rv-pdfauth verify-log` comprueba el hash del token, que cubre la cabeza registrada, y la firma CMS de la TSA
 (certificado firmante en el token, vínculo ESS, resumen del mensaje, firma RSA, uso de clave crítico y solo

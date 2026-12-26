@@ -310,6 +310,7 @@ affaire ou un identifiant d'élément inconnu.
 
    ```text
    OK  69 entries, chain intact: rakvor-out\logs\20261126T124732Z-16203a\audit.jsonl
+       truncation not detectable without a timestamp or case record
        outputs: 110 verified of 110 recorded (md5, sha256)
    ```
 
@@ -326,7 +327,8 @@ certificat de la TSA n'est jamais vérifiée.
 
 ## Tâche 4 : Vérifier une affaire entière
 
-1. Lancez `verify-case` sur le dossier qui contient `case.json` :
+1. Lancez `verify-case` sur le dossier qui contient `case.json` ; ajoutez `--rehash` quand les éléments enregistrés sont
+   accessibles (chaque élément est relu et comparé au registre) :
 
    ```powershell
    rv-pdfauth verify-case cases\CASE-2026-014
@@ -337,14 +339,18 @@ certificat de la TSA n'est jamais vérifiée.
    ```text
    OK  case CASE-2026-014: 8 case-log entries, 7 registered items, 3 runs verified: cases\CASE-2026-014
        outputs: 223 verified of 223 recorded by the runs' audit logs
+       final case-log entry: #8 9f2c…
+       note: a case whose logs were all rewritten, or cut at the end with their run folders, cannot be told from an original: compare the final hash with a copy kept elsewhere
    ```
 
 **Ce qu'elle écrit :** rien. Elle lit seulement.
 
 **Comment lire le résultat :** `OK` (code de sortie 0) indique qu'aucun contrôle du journal de l'affaire, du registre, des journaux des traitements ou des sorties consignées n'a échoué.
-Les
-avertissements (par exemple une exécution encore en cours) sont affichés mais ne font pas échouer la vérification.
-`BROKEN` (code de sortie 3) liste chaque contrôle en échec. Le code de sortie 1 signifie que le dossier n'est pas un
+Les avertissements (par exemple une exécution encore en cours) sont affichés mais ne font pas échouer la vérification.
+Un dossier d'exécution que le journal de l'affaire n'annonce pas, ou une exécution terminée
+dont la fin y manque, est aussi un problème. Les éléments enregistrés sur un chemin réseau sont nommés, pas ouverts,
+sauf si vous ajoutez `--allow-network-paths` : ce chemin a été écrit par la personne qui a créé l'affaire. Ajoutez
+`--tsa-ca <fichier de CA>` pour vérifier aussi qui a émis les horodatages ; sans lui, c'est un avertissement. `BROKEN` (code de sortie 3) liste chaque contrôle en échec. Le code de sortie 1 signifie que le dossier n'est pas un
 dossier d'affaire (pas de `case.json`).
 
 ## Tâche 5 : Ajouter l'horodatage après un travail hors ligne
@@ -370,6 +376,7 @@ dossier d'affaire (pas de `case.json`).
    ```text
    OK  19 entries, chain intact: offline\logs\20261126T124751Z-774d23\audit.jsonl
        timestamp 2026-11-26T12:47:54Z by http://timestamp.digicert.com covers entry #18: TSA signature valid (signer: CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US); chain not checked (pass --tsa-ca <CA bundle> to validate it)
+       truncation not excluded: the timestamp's authority was not checked against a trusted list (use --tsa-ca)
        outputs: 23 verified of 24 recorded (sha256), 1 skipped
        not re-hashed: logs/timestamp-00018.tsr (RFC 3161 token: checked by the timestamp verification)
    ```

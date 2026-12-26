@@ -138,6 +138,10 @@ DONE (high-severity findings)  run 20261021T103903Z-67d213
 
 Exit code 3 means "completed, at least one high-severity finding" — a normal outcome for evidence, not an error.
 
+A path on a network share was written by whoever created the case, so no tool opens it by itself. `verify-case`
+names it and opens it only with `--allow-network-paths`. A run that takes its evidence from the registry stops and
+says which item it is: add that file, or its folder, to the inputs.
+
 ### 2.3 Running it from the desktop app
 
 Start **RV PDFAuth**, add the evidence (files, folders or drag and drop), tick one or two hash algorithms, adjust
@@ -343,6 +347,7 @@ evidence copy:
 rv-pdfauth verify-log D:\cases\CASE-2026-014\rv-pdfauth\logs\20261021T103903Z-67d213
 # OK  63 entries, chain intact: …\audit.jsonl
 #     timestamp 2026-10-21T10:39:08Z by http://timestamp.digicert.com covers entry #60
+#     truncation not excluded: the timestamp's authority was not checked against a trusted list (use --tsa-ca)
 #     outputs: 170 verified of 171 recorded (md5, sha256), 1 skipped
 #     not re-hashed: logs/timestamp-00060.tsr (RFC 3161 token: checked by the timestamp verification)
 ```

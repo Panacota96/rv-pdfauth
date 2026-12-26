@@ -147,6 +147,10 @@ DONE (high-severity findings)  run 20261021T103903Z-67d213
 Le code de sortie 3 signifie « terminé, au moins une constatation de gravité élevée » : un résultat normal pour des
 éléments de preuve, pas une erreur.
 
+Un chemin sur un partage réseau a été écrit par la personne qui a créé l'affaire : aucun outil ne l'ouvre de lui-même.
+`verify-case` le nomme et ne l'ouvre qu'avec `--allow-network-paths`. Une exécution qui prend ses éléments dans le
+registre s'arrête et indique lequel est concerné : ajoutez ce fichier, ou son dossier, aux entrées.
+
 ### 2.3 Le lancer depuis l'application de bureau
 
 Lancez **RV PDFAuth**, ajoutez les éléments (fichiers, dossiers ou glisser-déposer), cochez un ou deux algorithmes
@@ -358,6 +362,7 @@ dossier des rapports et la copie des éléments de preuve :
 rv-pdfauth verify-log D:\cases\CASE-2026-014\rv-pdfauth\logs\20261021T103903Z-67d213
 # OK  63 entries, chain intact: …\audit.jsonl
 #     timestamp 2026-10-21T10:39:08Z by http://timestamp.digicert.com covers entry #60
+#     truncation not excluded: the timestamp's authority was not checked against a trusted list (use --tsa-ca)
 #     outputs: 170 verified of 171 recorded (md5, sha256), 1 skipped
 #     not re-hashed: logs/timestamp-00060.tsr (RFC 3161 token: checked by the timestamp verification)
 ```

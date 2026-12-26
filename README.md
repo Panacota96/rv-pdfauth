@@ -140,6 +140,7 @@ flowchart TB
 | [docs/usage-cli.md](docs/usage-cli.md) | Every command and option (generated from `--help`) |
 | [docs/usage-gui.md](docs/usage-gui.md) | Using the desktop app |
 | [docs/architecture.md](docs/architecture.md) | How the engine, CLI and GUI fit together |
+| [docs/contracts.md](docs/contracts.md) | The formats shared by all Rakvor tools: who writes each file, who reads it, rules for both |
 | [docs/case-folder.md](docs/case-folder.md) | Shared case folder: verifying each PDF against the rv-hashinv evidence registry (`--case-dir`, `verify-case`) |
 | [docs/forensic-audit.md](docs/forensic-audit.md) | Audit trail, hash chain, evidence handling, ISO/IEC 27037 mapping |
 | [docs/reports.md](docs/reports.md) | Report kinds, fields, JSON schemas, languages |

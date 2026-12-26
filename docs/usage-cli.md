@@ -53,9 +53,9 @@ Commands:
                 reports
   fingerprints  Manage the local producer/editor fingerprint database (learn, list, export). Offline
                 only
-  verify-log    Verify that an audit log (audit.jsonl) has not been edited, truncated or re-ordered,
-                and check every RFC 3161 timestamp token of the run (imprint and the TSA's CMS
-                signature)
+  verify-log    Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, what
+                vouches for its end, and every RFC 3161 timestamp token of the run (imprint and the
+                TSA's CMS signature)
   self-test     Check every hash algorithm against known-answer test vectors
   timestamp     Add an RFC 3161 timestamp to a finished run (e.g. after working offline)
   verify-case   Verify a whole case folder: case log, evidence registry and every run's audit log
@@ -169,6 +169,7 @@ Options:
 
       --tsa-url <URL>
           RFC 3161 time-stamping authority for the audit chain head.
+          It must sign with RSA: another token is not kept and the timestamp stays pending.
           Default: http://timestamp.digicert.com
           Example: --tsa-url https://freetsa.org/tsr
 
@@ -533,8 +534,8 @@ EXIT CODES:
 ## rv-pdfauth verify-log
 
 ```text
-Verify that an audit log (audit.jsonl) has not been edited, truncated or re-ordered, and check every
-RFC 3161 timestamp token of the run (imprint and the TSA's CMS signature)
+Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, what vouches for its end,
+and every RFC 3161 timestamp token of the run (imprint and the TSA's CMS signature)
 
 Usage: rv-pdfauth verify-log [OPTIONS] <LOG>
 
@@ -576,6 +577,21 @@ TIMESTAMP CHECKS:
   certificate of the bundle at the token's time (every candidate issuer tried; CA flag,
   keyCertSign, pathLenConstraint, directoryName name constraints, no unsupported critical
   extension). Revocation is never checked: establish it from CRL/OCSP evidence covering genTime.
+
+REVIEW LOG:
+  review.jsonl in the same folder, when there is one: its own chain, its link to this run's
+  run_finished entry, every entry naming this run. The output adds
+  "review.jsonl: N entries, chain intact"; an edited one, or one copied from another run, is a
+  failure.
+
+TRUNCATION:
+  A chain alone cannot show that entries were removed from its end. The log must still contain
+  the entry covered by its RFC 3161 timestamp and, for a run inside a case folder
+  (<CASE>/runs/<TOOL>/<RUN-ID>/logs), end with the audit head that the case log recorded at
+  run_finished (only timestamp_obtained may follow). Entries after the last anchored one are
+  listed as not provable. A timestamp counts only with --tsa-ca, because anyone can make one:
+  without it the output says "truncation not excluded"; with neither record it says
+  "truncation not detectable without a timestamp or case record".
 
 RECORDED OUTPUTS:
   Every file the log says the run wrote (item reports, statistics, analysis outputs such as
@@ -632,6 +648,7 @@ Arguments:
 Options:
       --tsa-url <URL>
           RFC 3161 time-stamping authority.
+          It must sign with RSA: another token is not kept.
           Default: http://timestamp.digicert.com
           Example: --tsa-url https://freetsa.org/tsr
 
@@ -663,7 +680,7 @@ EXIT CODES:
 ```text
 Verify a whole case folder: case log, evidence registry and every run's audit log
 
-Usage: rv-pdfauth verify-case <CASE>
+Usage: rv-pdfauth verify-case [OPTIONS] <CASE>
 
 Arguments:
   <CASE>
@@ -672,18 +689,45 @@ Arguments:
           Example: E:\CASE-014
 
 Options:
+      --rehash
+          Also re-hash every registered item still reachable and compare it with the registry.
+          Default: off (only the registry's digest is checked)
+          Example: --rehash
+
+      --allow-network-paths
+          With --rehash, also open items that the case registers on a network or device path.
+          Default: off (they are named, not opened: whoever made the case wrote the path)
+          Example: --rehash --allow-network-paths
+
+      --tsa-ca <PEM>
+          CA bundle (PEM with one or more certificates, or one DER certificate) that the TSA
+          certificate of every timestamp token must chain to, at the token's genTime.
+          
+          Default: none (the TSA signature is checked, the chain is not).
+          Example: --tsa-ca C:\certs\tsa-roots.pem
+
   -h, --help
           Print help (see a summary with '-h')
 
 CHECKS:
   - case-log.jsonl is an intact hash chain starting with case_created; case.json is unchanged;
   - evidence/registry.json has the SHA-256 recorded at the last registry change;
-  - every run announced in the case log (by any Rakvor tool) has an intact audit.jsonl (and
-    valid timestamp tokens), its case_linked entry points to its run_started entry, and the
-    audit head recorded at run_finished is its final entry (only timestamp_obtained may follow);
-  - every output file a run's audit log records (reports, analysis outputs, hashes.csv,
-    environment.json) is re-hashed and compared with the recorded digests (edited, deleted or
-    replaced: a problem).
+  - every run announced in the case log has an intact audit.jsonl (and valid timestamp
+    tokens: imprint and TSA signature; with --tsa-ca also the TSA chain), an intact
+    review.jsonl when there is one, its case_linked entry points to its run_started entry, and the
+    audit head
+    recorded at run_finished is its final entry (only timestamp_obtained may follow);
+  - every run folder is announced in the case log, and a run that finished has its
+    run_finished there. Paths in the case log are followed only inside the case folder, and
+    links are not followed;
+  - every output file a run's audit log records (reports, hashes.csv, environment.json) is
+    re-hashed and compared with the recorded digests (edited, deleted or replaced: a problem);
+  - with --rehash: every registered item still reachable at its registered path is read again
+    and its digests are compared with the registry (the latest registration of a path). Items
+    on a network or device path are named, not opened, unless --allow-network-paths is given.
+
+  Entries removed from the end of the case log together with their run folders cannot be
+  detected; the output says so.
 
 EXAMPLES:
   Check the case log, the registry and every run of the case:

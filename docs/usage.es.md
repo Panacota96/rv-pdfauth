@@ -145,6 +145,10 @@ DONE (high-severity findings)  run 20261021T103903Z-67d213
 El código de salida 3 significa "terminado, al menos un hallazgo de severidad alta": un resultado normal para una
 evidencia, no un error.
 
+Una ruta en una carpeta compartida de red la escribió quien creó el caso, así que ninguna herramienta la abre por sí
+sola. `verify-case` la nombra y solo la abre con `--allow-network-paths`. Una ejecución que toma su evidencia del
+registro se detiene y dice de qué elemento se trata: agregue ese archivo, o su carpeta, a las entradas.
+
 ### 2.3 Ejecutarlo desde la aplicación de escritorio
 
 Inicie **RV PDFAuth**, agregue la evidencia (archivos, carpetas o arrastrar y soltar), marque uno o dos algoritmos de
@@ -354,6 +358,7 @@ carpeta de informes y la copia de la evidencia:
 rv-pdfauth verify-log D:\cases\CASE-2026-014\rv-pdfauth\logs\20261021T103903Z-67d213
 # OK  63 entries, chain intact: …\audit.jsonl
 #     timestamp 2026-10-21T10:39:08Z by http://timestamp.digicert.com covers entry #60
+#     truncation not excluded: the timestamp's authority was not checked against a trusted list (use --tsa-ca)
 #     outputs: 170 verified of 171 recorded (md5, sha256), 1 skipped
 #     not re-hashed: logs/timestamp-00060.tsr (RFC 3161 token: checked by the timestamp verification)
 ```

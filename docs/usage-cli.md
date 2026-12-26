@@ -53,9 +53,9 @@ Commands:
                 reports
   fingerprints  Manage the local producer/editor fingerprint database (learn, list, export). Offline
                 only
-  verify-log    Verify that an audit log (audit.jsonl) has not been edited, truncated or re-ordered,
-                and check every RFC 3161 timestamp token of the run (imprint and the TSA's CMS
-                signature)
+  verify-log    Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, what
+                vouches for its end, and every RFC 3161 timestamp token of the run (imprint and the
+                TSA's CMS signature)
   self-test     Check every hash algorithm against known-answer test vectors
   timestamp     Add an RFC 3161 timestamp to a finished run (e.g. after working offline)
   verify-case   Verify a whole case folder: case log, evidence registry and every run's audit log
@@ -534,8 +534,8 @@ EXIT CODES:
 ## rv-pdfauth verify-log
 
 ```text
-Verify that an audit log (audit.jsonl) has not been edited, truncated or re-ordered, and check every
-RFC 3161 timestamp token of the run (imprint and the TSA's CMS signature)
+Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, what vouches for its end,
+and every RFC 3161 timestamp token of the run (imprint and the TSA's CMS signature)
 
 Usage: rv-pdfauth verify-log [OPTIONS] <LOG>
 
@@ -577,6 +577,15 @@ TIMESTAMP CHECKS:
   certificate of the bundle at the token's time (every candidate issuer tried; CA flag,
   keyCertSign, pathLenConstraint, directoryName name constraints, no unsupported critical
   extension). Revocation is never checked: establish it from CRL/OCSP evidence covering genTime.
+
+TRUNCATION:
+  A chain alone cannot show that entries were removed from its end. The log must still contain
+  the entry covered by its RFC 3161 timestamp and, for a run inside a case folder
+  (<CASE>/runs/<TOOL>/<RUN-ID>/logs), end with the audit head that the case log recorded at
+  run_finished (only timestamp_obtained may follow). Entries after the last anchored one are
+  listed as not provable. A timestamp counts only with --tsa-ca, because anyone can make one:
+  without it the output says "truncation not excluded"; with neither record it says
+  "truncation not detectable without a timestamp or case record".
 
 RECORDED OUTPUTS:
   Every file the log says the run wrote (item reports, statistics, analysis outputs such as

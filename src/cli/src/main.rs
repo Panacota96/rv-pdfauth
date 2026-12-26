@@ -202,8 +202,8 @@ enum Command {
     /// Manage the local producer/editor fingerprint database (learn, list, export). Offline only.
     #[command(subcommand, after_long_help = FINGERPRINTS_AFTER_HELP)]
     Fingerprints(FingerprintsCmd),
-    /// Verify that an audit log (audit.jsonl) has not been edited, truncated or re-ordered, and check
-    /// every RFC 3161 timestamp token of the run (imprint and the TSA's CMS signature).
+    /// Verify an audit log (audit.jsonl): edited, deleted or re-ordered entries, what vouches for its
+    /// end, and every RFC 3161 timestamp token of the run (imprint and the TSA's CMS signature).
     #[command(after_long_help = "\
 EXAMPLES:
   Verify a standalone run (its log folder, or the audit.jsonl in it):
@@ -227,6 +227,15 @@ TIMESTAMP CHECKS:
   certificate of the bundle at the token's time (every candidate issuer tried; CA flag,
   keyCertSign, pathLenConstraint, directoryName name constraints, no unsupported critical
   extension). Revocation is never checked: establish it from CRL/OCSP evidence covering genTime.
+
+TRUNCATION:
+  A chain alone cannot show that entries were removed from its end. The log must still contain
+  the entry covered by its RFC 3161 timestamp and, for a run inside a case folder
+  (<CASE>/runs/<TOOL>/<RUN-ID>/logs), end with the audit head that the case log recorded at
+  run_finished (only timestamp_obtained may follow). Entries after the last anchored one are
+  listed as not provable. A timestamp counts only with --tsa-ca, because anyone can make one:
+  without it the output says \"truncation not excluded\"; with neither record it says
+  \"truncation not detectable without a timestamp or case record\".
 
 RECORDED OUTPUTS:
   Every file the log says the run wrote (item reports, statistics, analysis outputs such as
@@ -1208,6 +1217,13 @@ fn timestamp(log: PathBuf, tsa_url: String, actor: Option<String>) -> u8 {
         log
     };
     let dir = audit::log_dir(&dir);
+    if !dir.join("audit.jsonl").is_file() {
+        eprintln!(
+            "error: no audit log at {}: nothing to timestamp",
+            dir.join("audit.jsonl").display()
+        );
+        return EXIT_FINDINGS;
+    }
     let mut audit_log =
         match audit::AuditLog::resume(&dir, &actor.unwrap_or_else(rv_pdfauth_core::env::os_user)) {
             Ok(l) => l,

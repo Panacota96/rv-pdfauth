@@ -578,6 +578,12 @@ TIMESTAMP CHECKS:
   keyCertSign, pathLenConstraint, directoryName name constraints, no unsupported critical
   extension). Revocation is never checked: establish it from CRL/OCSP evidence covering genTime.
 
+REVIEW LOG:
+  review.jsonl in the same folder, when there is one: its own chain, its link to this run's
+  run_finished entry, every entry naming this run. The output adds
+  "review.jsonl: N entries, chain intact"; an edited one, or one copied from another run, is a
+  failure.
+
 TRUNCATION:
   A chain alone cannot show that entries were removed from its end. The log must still contain
   the entry covered by its RFC 3161 timestamp and, for a run inside a case folder

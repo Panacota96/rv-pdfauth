@@ -347,6 +347,7 @@ evidence copy:
 rv-pdfauth verify-log D:\cases\CASE-2026-014\rv-pdfauth\logs\20261021T103903Z-67d213
 # OK  63 entries, chain intact: …\audit.jsonl
 #     timestamp 2026-10-21T10:39:08Z by http://timestamp.digicert.com covers entry #60
+#     truncation not excluded: the timestamp's authority was not checked against a trusted list (use --tsa-ca)
 #     outputs: 170 verified of 171 recorded (md5, sha256), 1 skipped
 #     not re-hashed: logs/timestamp-00060.tsr (RFC 3161 token: checked by the timestamp verification)
 ```

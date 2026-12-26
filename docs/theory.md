@@ -571,7 +571,7 @@ starter (bundled; SHA-256 of its canonical JSON), local (learned on this worksta
 extra (`--fingerprints-db`; SHA-256 of the file). A database with the same name and version as one already loaded
 is used once.
 
-**Learning** (`fingerprints learn`): strings from the first revision that has a Producer/Creator, plus the with `--tsa-ca`: traits
+**Learning** (`fingerprints learn`): strings from the first revision that has a Producer/Creator, plus the traits
 `xref_kind`, `object_streams`, `binary_comment_hex`, `header_comment_contains` observed by the same parser; with
 several files, strings are united and only traits shared by **all** files are kept. Each change is appended to a
 hash-chained `fingerprints.audit.jsonl` with the database SHA-256 before and after.

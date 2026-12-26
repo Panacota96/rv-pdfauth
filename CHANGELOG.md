@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries are generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by release-please and reviewed by a human.
 
+## [0.6.1](https://github.com/Panacota96/rv-pdfauth/compare/v0.6.0...v0.6.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* check a case the same way in every tool ([#47](https://github.com/Panacota96/rv-pdfauth/issues/47)) ([a255140](https://github.com/Panacota96/rv-pdfauth/commit/a255140905b3f88b59132b412cf3bc73382bf404))
+* **gui:** end the audit log when the window closes during a run ([#44](https://github.com/Panacota96/rv-pdfauth/issues/44)) ([9d3f28a](https://github.com/Panacota96/rv-pdfauth/commit/9d3f28a89c575b0d647031a981df3499b626807b))
+
 ## [0.6.0](https://github.com/Panacota96/rv-pdfauth/compare/v0.5.4...v0.6.0) (2026-12-23)
 
 

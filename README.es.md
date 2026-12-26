@@ -143,6 +143,7 @@ flowchart TB
 | [docs/usage-cli.md](docs/usage-cli.md) | Cada comando y opción (generado a partir de `--help`; en inglés) |
 | [docs/usage-gui.es.md](docs/usage-gui.es.md) | Uso de la aplicación de escritorio |
 | [docs/architecture.md](docs/architecture.md) | Cómo encajan el motor, la CLI y la GUI (en inglés) |
+| [docs/contracts.md](docs/contracts.md) | Los formatos que comparten todas las herramientas Rakvor: quién escribe cada archivo, quién lo lee y las reglas para ambos (en inglés) |
 | [docs/case-folder.md](docs/case-folder.md) | Carpeta compartida del caso: verificación de cada PDF contra el registro de evidencias de rv-hashinv (`--case-dir`, `verify-case`; en inglés) |
 | [docs/forensic-audit.md](docs/forensic-audit.md) | Rastro de auditoría, cadena de hashes, manejo de la evidencia, correspondencia con ISO/IEC 27037 (en inglés) |
 | [docs/reports.md](docs/reports.md) | Tipos de informe, campos, esquemas JSON, idiomas (en inglés) |

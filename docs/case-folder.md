@@ -196,7 +196,7 @@ flowchart TB
     C -- yes --> D["for every run_started<br/>(rv-hashinv and rv-pdfauth runs)"]
     D --> E{"run audit.jsonl intact,<br/>timestamps valid?"}
     E -- no --> X
-    E -- yes --> F{"case_linked → run_started<br/>and run_finished → final audit entry?"}
+    E -- yes --> F{"case_linked → run_started<br/>and run_finished → final audit entry?<br/>every run folder announced?"}
     F -- no --> X
     F -- yes --> R{"every output the run's<br/>audit.jsonl records unchanged?"}
     R -- no --> X
@@ -225,3 +225,24 @@ flowchart TB
   case log → 3. CI does not need the rv-hashinv repository.
 - `tests/toolkit_e2e.sh`: the same chain with the real rv-hashinv binary (intake → analysis → `verify-case` by both
   tools); run it by hand when an rv-hashinv build is available (`RV_HASHINV_BIN`).
+
+## What `verify-case` reports besides
+
+| Observation | Result |
+| --- | --- |
+| Registry, case log and the log of the registering run do not agree, in either direction: an item whose path, hashes or origin differ from what the run logged, an item that is missing or that no run added, a registration in one log that the other does not hold | problem |
+| A run folder that the case log does not announce | problem: its entries were removed, or the folder was added |
+| A run that finished, without `run_finished` in the case log | problem: the entry was removed, or the app stopped between the two writes |
+| A `run_dir` that is not this run's folder in the case, or a link on the way | problem; it is not opened |
+| A `review.jsonl` that was edited or belongs to another run | problem |
+| A file in `reports/` or `logs/` that the audit log does not record | warning with its name |
+| A registered item on a network path | warning; opened only with `--rehash --allow-network-paths` |
+| A registered item on a device path, or behind a link that cannot be read | warning; never opened |
+| `evidence/registry.csv` that differs from `registry.json` | warning |
+| A file in `runs/` that is no run folder (`.DS_Store`, `desktop.ini`) | warning |
+| A timestamp whose authority was not checked | warning |
+
+Nothing in a case is signed with a secret key: someone who rewrites **all** its logs, or cuts them at the end
+together with the run folders, leaves a case that verifies. The output says so every time and prints the final
+hash of the case log: write it down outside the case (in the minutes, for example) and compare it later. A run does not open a registered network or device path by itself either: add the file, or its
+folder, to the inputs.

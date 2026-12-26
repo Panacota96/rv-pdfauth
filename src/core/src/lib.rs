@@ -11,6 +11,7 @@
 pub mod analyzer;
 pub mod audit;
 pub mod case;
+pub mod casepath;
 pub mod env;
 pub mod events;
 pub mod fingerprints;
@@ -21,10 +22,12 @@ pub mod intake;
 pub mod outputs;
 pub mod pdfscan;
 pub mod report;
+pub mod review;
 pub mod run;
 pub mod time;
 pub mod trust;
 pub mod update;
+pub mod verify;
 pub mod visual;
 pub mod worker;
 

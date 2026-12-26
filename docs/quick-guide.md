@@ -316,7 +316,8 @@ Checked timestamp tokens and output hashes matched their records. The readable c
 
 ## Task 4: Verify a whole case
 
-1. Run `verify-case` on the folder that holds `case.json`:
+1. Run `verify-case` on the folder that holds `case.json`; add `--rehash` where the registered evidence is reachable (it reads
+   every item again and compares it with the registry):
 
    ```powershell
    rv-pdfauth verify-case cases\CASE-2026-014
@@ -327,13 +328,17 @@ Checked timestamp tokens and output hashes matched their records. The readable c
    ```text
    OK  case CASE-2026-014: 8 case-log entries, 7 registered items, 3 runs verified: cases\CASE-2026-014
        outputs: 223 verified of 223 recorded by the runs' audit logs
+       final case-log entry: #4 9f2c…
+       note: a case whose logs were all rewritten, or cut at the end with their run folders, cannot be told from an original: compare the final hash with a copy kept elsewhere
    ```
 
 **What it writes:** nothing. It only reads.
 
 **How to read the result:** `OK` (exit code 0) means no check failed on the case log, registry, run logs or recorded outputs.
-Warnings (for example a run still in progress) are
-printed but do not fail the check. `BROKEN` (exit code 3) lists each failed check. Exit code 1 means that the folder
+Warnings (for example a run still in progress) are printed but do not fail the check. A run folder that the case log does not announce, or a finished run whose end
+is missing there, is a problem too. Items registered on a network path are named, not opened, unless you add
+`--allow-network-paths`: whoever made the case wrote that path. Add
+`--tsa-ca <CA bundle>` to check who issued the timestamps too; without it, that is a warning. `BROKEN` (exit code 3) lists each failed check. Exit code 1 means that the folder
 is not a case folder (no `case.json`).
 
 ## Task 5: Add the timestamp after offline work

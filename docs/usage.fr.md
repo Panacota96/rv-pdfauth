@@ -147,6 +147,10 @@ DONE (high-severity findings)  run 20261021T103903Z-67d213
 Le code de sortie 3 signifie « terminé, au moins une constatation de gravité élevée » : un résultat normal pour des
 éléments de preuve, pas une erreur.
 
+Un chemin sur un partage réseau a été écrit par la personne qui a créé l'affaire : aucun outil ne l'ouvre de lui-même.
+`verify-case` le nomme et ne l'ouvre qu'avec `--allow-network-paths`. Une exécution qui prend ses éléments dans le
+registre s'arrête et indique lequel est concerné : ajoutez ce fichier, ou son dossier, aux entrées.
+
 ### 2.3 Le lancer depuis l'application de bureau
 
 Lancez **RV PDFAuth**, ajoutez les éléments (fichiers, dossiers ou glisser-déposer), cochez un ou deux algorithmes

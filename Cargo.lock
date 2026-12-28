@@ -3577,7 +3577,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "cms 0.2.3",
- "const-oid 0.9.6",
+ "const-oid 0.10.2",
  "der 0.7.10",
  "digest 0.11.3",
  "flate2",
@@ -3621,7 +3621,7 @@ dependencies = [
 name = "rv-pdfauth-pdf"
 version = "0.1.0"
 dependencies = [
- "const-oid 0.9.6",
+ "const-oid 0.10.2",
  "der 0.7.10",
  "miniz_oxide 0.8.9",
  "rsa",

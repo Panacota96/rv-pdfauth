@@ -1116,6 +1116,10 @@ impl<'a> Doc<'a> {
 
     /// Only a section stream with no document references serves purely as an index.
     pub(crate) fn index_only(&self, rev: usize, target: Ref) -> bool {
+        let budget = self.index_objects_left.get();
+        if budget == 0 {
+            return false;
+        }
         let Some((_, XEntry::InUse { offset, .. })) = self.entry(rev, target.0) else {
             return false;
         };
@@ -1162,9 +1166,16 @@ impl<'a> Doc<'a> {
                 }
                 (u, work)
             }
-            None => (IndexUses::default(), self.by_num.keys().copied().collect()),
+            None => {
+                if self.by_num.len() > budget {
+                    self.index_objects_left.set(0);
+                    return false;
+                }
+                (IndexUses::default(), self.by_num.keys().copied().collect())
+            }
         };
-        let Some(left) = self.index_objects_left.get().checked_sub(work.len()) else {
+        let Some(left) = budget.checked_sub(work.len()) else {
+            self.index_objects_left.set(0);
             return false;
         };
         self.index_objects_left.set(left);

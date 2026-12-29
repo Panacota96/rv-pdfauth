@@ -702,6 +702,8 @@ fn the_signature_counts_and_not_what_its_number_held_before() {
         // The field already refers to its prepared value.
         ("<< /Type /Sig >>", true),
         ("<< /Type /Sig /Contents <> >>", true),
+        ("<< /ByteRange [0 0 0 0] /Contents <> >>", true),
+        ("<< /ByteRange [0 0 0 0] /Contents <000000> >>", true),
     ] {
         let mut b = simple("q", INFO_RL);
         b.obj(7, before)
@@ -721,19 +723,127 @@ fn the_signature_counts_and_not_what_its_number_held_before() {
         );
     }
     // A prepared value in the field itself or in another object, replaced by the signature.
-    for before in ["/V << /Type /Sig >>", "/V 9 0 R"] {
+    for before in [
+        "/V << /Type /Sig >>",
+        "/V << /ByteRange [0 0 0 0] /Contents <> >>",
+        "/V << /ByteRange [0 0 0 0] /Contents <000000> >>",
+        "/V 9 0 R",
+    ] {
         let mut b = simple("q", INFO_RL);
         b.obj(9, "<< /Type /Sig >>")
             .obj(1, &catalog(before))
             .revision("/Root 1 0 R");
         let r = analyze(&b.buf, &PdfOptions::default());
         assert_eq!(r.signatures.len(), 1, "{before}");
+        if before.contains("/ByteRange") {
+            assert!(
+                r.findings
+                    .iter()
+                    .any(|f| f.code == "SIGNATURE_INTEGRITY_FAILED")
+            );
+        }
         b.obj(1, &catalog("/V 7 0 R"));
         append_signature(&mut b, 7, "adbe.pkcs7.detached", CMS);
         let r = analyze(&b.buf, &PdfOptions::default());
         assert_eq!(r.signatures.len(), 1, "{before}");
         assert!(r.signatures[0].covers_revision, "{before}");
     }
+    // Renaming /Contents does not turn a signature into a prepared value.
+    let mut b = simple("q", INFO_RL);
+    b.obj(1, &catalog("/V 7 0 R"))
+        .obj(7, "<< /ByteRange [0 1 2 3] /Other <3000> >>")
+        .revision("/Root 1 0 R");
+    append_signature(&mut b, 7, "adbe.pkcs7.detached", CMS);
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 2);
+    assert_eq!(r.signatures[0].byte_range, [0, 1, 2, 3]);
+    assert!(r.signatures[1].covers_revision);
+}
+
+#[test]
+fn a_signature_object_can_hold_two_signatures() {
+    let mut b = simple("q", INFO_RL);
+    for _ in 0..2 {
+        append_signature(&mut b, 7, "adbe.pkcs7.detached", CMS);
+    }
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 2);
+    assert_eq!(r.signatures[0].revision, Some(2));
+    assert_eq!(r.signatures[1].revision, Some(3));
+    assert!(r.signatures.iter().all(|s| s.covers_revision));
+}
+
+#[test]
+fn a_direct_signature_value_can_change_between_revisions() {
+    let mut b = simple("q", INFO_RL);
+    b.obj(
+        1,
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] >> >>",
+    );
+    for hex in ["", "0000", "0001", "0002"] {
+        let value = format!("<< /ByteRange [0 1 2 3] /Contents <{hex}> >>");
+        b.obj(8, &format!("<< /FT /Sig /T (s) /V {value} >>"))
+            .revision("/Root 1 0 R");
+    }
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 2);
+    assert_eq!(r.signatures[0].later_revisions, [5]);
+    assert!(r.signatures[1].later_revisions.is_empty());
+}
+
+#[test]
+fn two_inline_signature_fields_can_have_the_same_name() {
+    let mut b = simple("q", INFO_RL);
+    b.obj(
+        1,
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [
+        << /FT /Sig /T (s) /V << /ByteRange [0 1 2 3] /Contents <3000> >> >>
+        << /FT /Sig /T (s) /V << /ByteRange [0 4 5 6] /Contents <3000> >> >>
+    ] >> >>",
+    )
+    .revision("/Root 1 0 R");
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 2);
+    assert_eq!(r.signatures[0].byte_range, [0, 1, 2, 3]);
+    assert_eq!(r.signatures[1].byte_range, [0, 4, 5, 6]);
+}
+
+#[test]
+fn an_unchanged_signature_keeps_its_first_position() {
+    let mut b = simple("q", INFO_RL);
+    let start = b.buf.len();
+    append_signature(&mut b, 7, "adbe.pkcs7.detached", CMS);
+    let body = std::str::from_utf8(&b.buf[start..])
+        .unwrap()
+        .lines()
+        .nth(1)
+        .unwrap()
+        .to_owned();
+    b.obj(7, &body).revision("/Root 1 0 R");
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 1);
+    assert_eq!(r.signatures[0].revision, Some(2));
+    assert!(r.signatures[0].covers_revision);
+}
+
+#[test]
+fn many_kids_inherit_a_long_field_name() {
+    let mut b = simple("q", INFO_RL);
+    let parent = "p".repeat(8192);
+    let kids = "<< /T (other) /FT /Tx /V (text) >> ".repeat(1000);
+    b.obj(
+        1,
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] >> >>",
+    )
+    .obj(
+        8,
+        &format!("<< /FT /Sig /T ({parent}) /Kids [{kids} << /T (s) /V 7 0 R >>] >>"),
+    )
+    .obj(7, "<< /Contents <3000> >>")
+    .revision("/Root 1 0 R");
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 1);
+    assert_eq!(r.signatures[0].field, format!("{parent}.s"));
 }
 
 #[test]

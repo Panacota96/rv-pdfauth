@@ -11,6 +11,7 @@ use crate::obj::{Dict, Lexer, Obj, Ref, Tok, is_ws, text_string};
 use der::Decode;
 use sha2_legacy::Digest;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 const OID_SIGNED_DATA: &[u8] = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02];
 const OID_SHA256: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
@@ -564,13 +565,41 @@ pub struct SigFound {
     pub doc_timestamp: bool,
 }
 
-/// Whether a dictionary holds any signature data. A value prepared for a later signature has none.
+/// Whether a dictionary holds any signature data.
 pub fn has_signature_data(d: &Dict) -> bool {
     d.has(b"ByteRange") || matches!(d.get(b"Contents"), Some(Obj::Str(c)) if !c.is_empty())
 }
 
-/// Signature-value dictionaries in any revision: for each object or field, the first version with
-/// signature data, or else its first version.
+// A prepared value can already have a /ByteRange.
+fn is_filled(d: &Dict) -> bool {
+    match d.get(b"Contents") {
+        Some(Obj::Str(c)) => c.iter().any(|&b| b != 0),
+        _ => d.has(b"ByteRange"),
+    }
+}
+
+#[derive(PartialEq)]
+struct SignatureData<'a> {
+    range: Option<&'a Obj>,
+    contents: Option<&'a Obj>,
+}
+
+// PDF numbers cannot be NaN.
+impl Eq for SignatureData<'_> {}
+
+impl std::hash::Hash for SignatureData<'_> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // Compare the full objects even when the range or contents are malformed.
+        if let Some(range) = self.range.and_then(Obj::as_array) {
+            for n in range {
+                n.as_int().hash(state);
+            }
+        }
+        self.contents.and_then(Obj::as_str).hash(state);
+    }
+}
+
+/// Keep each distinct signature at its first position, or the first prepared value.
 pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
     type FieldKey = (Option<Ref>, String);
     // Fields from the AcroForm of every revision (latest name wins), and the versions of their values.
@@ -637,23 +666,27 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
             }
         }
     }
-    // First the versions with data, each group from the oldest: the first of each object or field stays.
-    found.sort_by_key(|(s, _)| (!has_signature_data(&s.dict), s.first_rev));
-    let mut objects: HashSet<Ref> = HashSet::new();
-    let mut direct: HashSet<FieldKey> = HashSet::new();
-    // Last revision in which each field got a value with data.
-    let mut filled: HashMap<FieldKey, usize> = HashMap::new();
-    let mut out = Vec::new();
-    for (s, key) in found {
-        let new = match (&s.loc, &key) {
-            (None, Some(k)) => direct.insert(k.clone()),
-            _ => objects.insert(s.obj),
+    // Visit filled values first. Borrow the data until we know which versions to keep.
+    found.sort_by_cached_key(|(s, _)| (!is_filled(&s.dict), s.first_rev));
+    let mut objects = HashMap::new();
+    let mut direct = HashMap::new();
+    let mut filled: HashMap<&FieldKey, usize> = HashMap::new();
+    let mut keep = vec![false; found.len()];
+    for (i, (s, key)) in found.iter().enumerate() {
+        let seen = match (&s.loc, key) {
+            (None, Some(k)) => direct.entry(k).or_insert_with(HashSet::new),
+            _ => objects.entry(s.obj).or_insert_with(HashSet::new),
         };
-        if !new {
+        let data = is_filled(&s.dict).then(|| SignatureData {
+            range: s.dict.get(b"ByteRange"),
+            contents: s.dict.get(b"Contents"),
+        });
+        let prepared = data.is_none();
+        if (prepared && !seen.is_empty()) || !seen.insert(data) {
             continue;
         }
         if let Some(k) = key {
-            if has_signature_data(&s.dict) {
+            if !prepared {
                 let last = filled.entry(k).or_default();
                 *last = s.first_rev.max(*last);
             } else if filled.get(&k).is_some_and(|&last| last > s.first_rev) {
@@ -661,8 +694,13 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
                 continue;
             }
         }
-        out.push(s);
+        keep[i] = true;
     }
+    let mut out: Vec<_> = found
+        .into_iter()
+        .zip(keep)
+        .filter_map(|((s, _), keep)| keep.then_some(s))
+        .collect();
     out.sort_by_key(|s| s.first_rev);
     out
 }
@@ -699,12 +737,13 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
     let Some(fields) = af.get(b"Fields").and_then(|f| doc.deref(rev, &live(f))) else {
         return out;
     };
-    let mut stack: Vec<(Obj, String, Option<Vec<u8>>, usize)> = fields
+    type Field = (Obj, Rc<str>, Option<Rc<[u8]>>, usize);
+    let mut stack: Vec<Field> = fields
         .as_array()
         .unwrap_or(&[])
         .iter()
         .rev()
-        .map(|f| (live(f), String::new(), None, 0))
+        .map(|f| (live(f), Rc::from(""), None, 0))
         .collect();
     let mut visited = HashSet::new();
     while let Some((f, parent, ft, depth)) = stack.pop() {
@@ -719,23 +758,25 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
         let Some(d) = doc.get_dict(rev, &f) else {
             continue;
         };
+        let ft = d
+            .get(b"FT")
+            .and_then(|t| doc.deref(rev, &live(t)))
+            .and_then(|t| t.as_name().map(Rc::from))
+            .or(ft);
+        let value = d.get(b"V").filter(|_| ft.as_deref() == Some(b"Sig"));
+        if value.is_none() && !d.has(b"Kids") {
+            continue;
+        }
         let t = d
             .get(b"T")
             .and_then(|t| doc.deref(rev, t))
             .and_then(|t| t.as_str().map(text_string));
         let name = match (parent.is_empty(), t) {
-            (_, None) => parent.clone(),
-            (true, Some(t)) => t,
-            (false, Some(t)) => format!("{}.{}", parent, t),
+            (_, None) => parent,
+            (true, Some(t)) => Rc::from(t),
+            (false, Some(t)) => Rc::from(format!("{}.{}", parent, t)),
         };
-        let ft = d
-            .get(b"FT")
-            .and_then(|t| doc.deref(rev, &live(t)))
-            .and_then(|t| t.as_name().map(<[u8]>::to_vec))
-            .or(ft);
-        if ft.as_deref() == Some(b"Sig")
-            && let Some(v) = d.get(b"V")
-        {
+        if let Some(v) = value {
             let mut v = live(v);
             let mut at = None;
             for _ in 0..8 {
@@ -754,7 +795,7 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
             if let Some(value) = value {
                 out.push(SigField {
                     owner: f.as_ref(),
-                    name: name.clone(),
+                    name: name.to_string(),
                     value,
                 });
             }

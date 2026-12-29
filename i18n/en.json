@@ -291,7 +291,7 @@
     },
     "XREF_OFFSETS_INCONSISTENT": {
       "title": "Cross-reference data inconsistent",
-      "shows": "In revision(s) %{revisions}, the cross-reference data does not point at the objects it lists, or startxref points to the wrong place. The objects were located by scanning the file, and every case is listed in the warnings.",
+      "shows": "In revision(s) %{revisions}, the cross-reference data is inconsistent: entries that do not point at their objects, are repeated, conflict or have an unknown type, a /Size that is too small, or a wrong or repeated startxref. Readers can then show different content. The warnings list every case.",
       "does_not_prove": "Buggy writers and damaged transfers also produce wrong offsets; this shows the file was not written cleanly by a standard tool, not that it was manipulated."
     },
     "HYBRID_XREF": {
@@ -313,6 +313,11 @@
       "title": "Signature integrity check failed",
       "shows": "Signature %{field} failed an integrity check (%{reason}). digest_mismatch: the signed bytes no longer match the digest stored in the signature; signature_invalid: the signature value does not verify with the signer's public key; byterange_*: the signed byte range does not cover exactly one revision minus the signature itself.",
       "does_not_prove": "This shows the signature does not protect the bytes as they are now; it does not show who altered them, and a damaged transfer can also cause it."
+    },
+    "SIGNATURE_NOT_CHECKED": {
+      "title": "Digital signature not checked",
+      "shows": "The file contains signature %{field}, but its cryptographic value could not be checked with this tool: %{reason}. The file may have been changed after signing without this tool noticing. Check the signature with another validator.",
+      "does_not_prove": "Many valid signatures use formats or algorithms that this tool does not support. This does not show that the signature is invalid or that the file was altered."
     },
     "SIGNATURE_PRESENT_TRUST_NOT_VERIFIED": {
       "title": "Digital signature present (trust not verified)",

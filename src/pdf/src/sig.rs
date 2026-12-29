@@ -7,7 +7,7 @@
 
 use crate::doc::{Doc, Loc};
 use crate::meta::iso_utc;
-use crate::obj::{Dict, Lexer, Obj, Ref, Tok, text_string};
+use crate::obj::{Dict, Lexer, Obj, Ref, Tok, is_ws, text_string};
 use der::Decode;
 use sha2_legacy::Digest;
 use std::collections::{HashMap, HashSet};
@@ -83,7 +83,16 @@ pub struct CmsCheck {
     pub signature_ok: Option<bool>,
     pub signer_subject: Option<String>,
     pub signing_time: Option<String>,
+    /// Why the signature value was not checked, as a code for the findings.
+    pub unchecked: Option<&'static str>,
     pub note: Option<String>,
+}
+
+impl CmsCheck {
+    fn not_checked(&mut self, code: &'static str, note: &str) {
+        self.unchecked = Some(code);
+        self.note = Some(note.into());
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -164,7 +173,7 @@ pub fn check_cms(cms: &[u8], signed: &[&[u8]]) -> CmsCheck {
     let mut out = CmsCheck::default();
     let r = check_cms_inner(cms, signed, &mut out);
     if r.is_none() && out.note.is_none() {
-        out.note = Some("CMS structure could not be parsed".into());
+        out.not_checked("unreadable_cms", "CMS structure could not be parsed");
     }
     out
 }
@@ -173,7 +182,7 @@ fn check_cms_inner(cms: &[u8], signed: &[&[u8]], out: &mut CmsCheck) -> Option<(
     let (ci, _) = tlv(cms)?;
     let ci_c = children(ci.content);
     if ci_c.first()?.content != OID_SIGNED_DATA {
-        out.note = Some("CMS content is not SignedData".into());
+        out.not_checked("unreadable_cms", "CMS content is not SignedData");
         return None;
     }
     let explicit = ci_c.get(1)?;
@@ -186,19 +195,58 @@ fn check_cms_inner(cms: &[u8], signed: &[&[u8]], out: &mut CmsCheck) -> Option<(
         match t.tag {
             0xA0 => {
                 for c in children(t.content) {
-                    if c.tag == 0x30
-                        && let Ok(cert) = x509_cert::Certificate::from_der(c.raw)
-                    {
+                    if let Ok(cert) = x509_cert::Certificate::from_der(c.raw) {
                         certs.push(cert);
                     }
                 }
             }
-            0x31 => signer_infos = Some(*t),
+            0x31 if signer_infos.is_none() => signer_infos = Some(*t),
+            0x31 => {
+                out.not_checked(
+                    "several_signers",
+                    "expected one signerInfos set (not checked)",
+                );
+                return None;
+            }
             _ => {}
         }
     }
     let si_set = signer_infos?;
-    let si = *children(si_set.content).first()?;
+    match children(si_set.content).as_slice() {
+        [si] if si.raw.len() == si_set.content.len() => check_signer(si, &certs, signed, out),
+        infos => {
+            // PDF allows one signer. Still report any of them that fails.
+            for si in infos.iter().take(MAX_SIGNERS) {
+                let mut one = CmsCheck::default();
+                let _ = check_signer(si, &certs, signed, &mut one);
+                if one.digest_ok == Some(false) {
+                    out.digest_ok = Some(false);
+                }
+                if one.signature_ok == Some(false) {
+                    out.signature_ok = Some(false);
+                }
+            }
+            out.not_checked(
+                "several_signers",
+                "expected exactly one SignerInfo (not checked)",
+            );
+            Some(())
+        }
+    }
+}
+
+/// SignerInfos examined when a CMS holds more than the one PDF allows.
+const MAX_SIGNERS: usize = 16;
+
+fn check_signer(
+    si: &Tlv,
+    certs: &[x509_cert::Certificate],
+    signed: &[&[u8]],
+    out: &mut CmsCheck,
+) -> Option<()> {
+    if si.tag != 0x30 {
+        return None;
+    }
     let sic = children(si.content);
     // version, sid, digestAlgorithm, [0] signedAttrs?, signatureAlgorithm, signature
     let sid = *sic.get(1)?;
@@ -217,12 +265,15 @@ fn check_cms_inner(cms: &[u8], signed: &[&[u8]], out: &mut CmsCheck) -> Option<(
         return None;
     }
     // Signer certificate.
-    let cert = find_signer(&certs, &sid);
+    let cert = find_signer(certs, &sid);
     if let Some(c) = cert {
         out.signer_subject = Some(c.tbs_certificate.subject.to_string());
     }
     let Some(h) = hash_of(dig_alg) else {
-        out.note = Some("digest algorithm not supported (not checked)".into());
+        out.not_checked(
+            "unsupported_digest",
+            "digest algorithm not supported (not checked)",
+        );
         return Some(());
     };
     let content_digest = digest(h, signed);
@@ -263,24 +314,37 @@ fn check_cms_inner(cms: &[u8], signed: &[&[u8]], out: &mut CmsCheck) -> Option<(
         _ => None,
     };
     let (Some(sh), Some(cert)) = (rsa_hash, cert) else {
-        out.note = Some(if cert.is_none() {
-            "signer certificate not found in CMS (signature not checked)".into()
+        if cert.is_none() {
+            out.not_checked(
+                "signer_certificate_not_found",
+                "signer certificate not found in CMS (signature not checked)",
+            );
         } else {
-            "signature algorithm not supported (not checked)".into()
-        });
+            out.not_checked(
+                "unsupported_signature_algorithm",
+                "signature algorithm not supported (not checked)",
+            );
+        }
         return Some(());
     };
     use der::Encode;
     use rsa::pkcs8::DecodePublicKey;
     let spki = cert.tbs_certificate.subject_public_key_info.to_der().ok()?;
     let Ok(key) = rsa::RsaPublicKey::from_public_key_der(&spki) else {
-        out.note = Some("signer key is not RSA (signature not checked)".into());
+        out.not_checked(
+            "unsupported_signature_algorithm",
+            "signer key is not RSA (signature not checked)",
+        );
         return Some(());
     };
     let hashed = if signed_attrs.is_some() {
         digest(sh, &[&to_verify])
     } else {
         if sh != h {
+            out.not_checked(
+                "unsupported_signature_algorithm",
+                "digest and signature algorithms differ (not checked)",
+            );
             return Some(());
         }
         content_digest
@@ -294,46 +358,172 @@ fn check_cms_inner(cms: &[u8], signed: &[&[u8]], out: &mut CmsCheck) -> Option<(
     Some(())
 }
 
+/// RFC 5280 section 7.1, in part: the string type, letter case and extra spaces do not matter.
+fn same_name(a: &x509_cert::name::Name, b: &x509_cert::name::Name) -> bool {
+    use der::Tagged;
+    let text = |v: &der::Any| {
+        let s = matches!(u8::from(v.tag()), 0x0c | 0x13 | 0x16)
+            .then(|| std::str::from_utf8(v.value()).ok())??;
+        let words: Vec<_> = s.split_whitespace().map(str::to_lowercase).collect();
+        Some(words.join(" "))
+    };
+    a == b
+        || a.0.len() == b.0.len()
+            && a.0.iter().zip(&b.0).all(|(x, y)| {
+                x.0.len() == y.0.len()
+                    && x.0.iter().zip(y.0.iter()).all(|(x, y)| {
+                        x.oid == y.oid
+                            && (x.value == y.value
+                                || text(&x.value).is_some_and(|t| text(&y.value) == Some(t)))
+                    })
+            })
+}
+
 fn find_signer<'c>(
     certs: &'c [x509_cert::Certificate],
     sid: &Tlv,
 ) -> Option<&'c x509_cert::Certificate> {
     if sid.tag == 0x30 {
-        let c = children(sid.content);
-        let (issuer, serial) = (c.first()?, c.get(1)?);
-        let name = x509_cert::name::Name::from_der(issuer.raw).ok();
-        if let Some(found) = certs.iter().find(|cert| {
-            name.as_ref() == Some(&cert.tbs_certificate.issuer)
-                && cert.tbs_certificate.serial_number.as_bytes() == serial.content
-        }) {
-            return Some(found);
-        }
-    } else if sid.tag == 0x80 {
+        let (issuer, rest) = tlv(sid.content)?;
+        let (serial, []) = tlv(rest)? else {
+            return None;
+        };
+        let name = x509_cert::name::Name::from_der(issuer.raw).ok()?;
+        let number =
+            x509_cert::serial_number::SerialNumber::<x509_cert::certificate::Rfc5280>::from_der(
+                serial.raw,
+            )
+            .ok()?;
+        return certs.iter().find(|cert| {
+            number == cert.tbs_certificate.serial_number
+                && same_name(&name, &cert.tbs_certificate.issuer)
+        });
+    } else if sid.tag == 0x80 && !sid.content.is_empty() {
         let ski_oid = const_oid::ObjectIdentifier::new_unwrap("2.5.29.14");
-        if let Some(found) = certs.iter().find(|cert| {
+        return certs.iter().find(|cert| {
             cert.tbs_certificate
                 .extensions
                 .as_ref()
                 .is_some_and(|exts| {
                     exts.iter().any(|e| {
                         e.extn_id == ski_oid
-                            && tlv(e.extn_value.as_bytes())
-                                .is_some_and(|(t, _)| t.content == sid.content)
+                            && tlv(e.extn_value.as_bytes()).is_some_and(|(t, rest)| {
+                                rest.is_empty() && t.tag == 0x04 && t.content == sid.content
+                            })
                     })
                 })
-        }) {
-            return Some(found);
-        }
+        });
     }
-    if certs.len() == 1 {
-        certs.first()
-    } else {
-        None
-    }
+    None
 }
 
-/// Byte span of the /Contents string of the dictionary of the object at `off`.
-pub fn contents_span(data: &[u8], off: usize) -> Option<(usize, usize)> {
+/// Read one BER envelope. Only an indefinite constructed value can consume an
+/// end-of-contents marker. Primitive contents are opaque, including any zeroes.
+fn ber_value(bytes: &[u8], depth: usize) -> Option<(Tlv<'_>, &[u8])> {
+    let (&tag, mut rest) = bytes.split_first()?;
+    if depth >= 64 || matches!(tag, 0 | 0x20) {
+        return None;
+    }
+    if tag & 0x1f == 0x1f {
+        // High tag numbers use base 128, without leading zero groups.
+        if *rest.first()? < 31 || rest[0] == 0x80 {
+            return None;
+        }
+        while rest.split_off_first()? & 0x80 != 0 {}
+    }
+    let length = *rest.split_off_first()?;
+    let constructed = tag & 0x20 != 0;
+    let content = if length == 0x80 {
+        if !constructed {
+            return None;
+        }
+        let start = rest;
+        while !rest.starts_with(&[0, 0]) {
+            rest = ber_value(rest, depth + 1)?.1;
+        }
+        let content = &start[..start.len() - rest.len()];
+        rest = &rest[2..];
+        content
+    } else {
+        let len = match length {
+            0xff => return None,
+            0..=0x7f => usize::from(length),
+            _ => rest
+                .split_off(..usize::from(length & 0x7f))?
+                .iter()
+                .try_fold(0usize, |n, &b| {
+                    n.checked_mul(256)?.checked_add(usize::from(b))
+                })?,
+        };
+        let content = rest.split_off(..len)?;
+        if constructed {
+            let mut children = content;
+            while !children.is_empty() {
+                children = ber_value(children, depth + 1)?.1;
+            }
+        }
+        content
+    };
+    Some((
+        Tlv {
+            tag,
+            content,
+            raw: &bytes[..bytes.len() - rest.len()],
+        },
+        rest,
+    ))
+}
+
+/// Check the payload envelope independently of support for signature verification.
+fn valid_payload(bytes: &[u8], sub_filter: Option<&[u8]>) -> bool {
+    let Some((value, padding)) = ber_value(bytes, 0) else {
+        return false;
+    };
+    if padding.iter().any(|&b| b != 0) {
+        return false;
+    }
+    if !matches!(
+        sub_filter,
+        Some(
+            b"adbe.pkcs7.detached" | b"ETSI.CAdES.detached" | b"adbe.pkcs7.sha1" | b"ETSI.RFC3161"
+        )
+    ) {
+        return true;
+    }
+    let Some((oid, content)) = ber_value(value.content, 1) else {
+        return false;
+    };
+    value.tag == 0x30
+        && oid.tag == 0x06
+        && oid.content == OID_SIGNED_DATA
+        && matches!(ber_value(content, 1), Some((Tlv { tag: 0xa0, .. }, [])))
+}
+
+/// Byte span of a single hexadecimal /Contents with a complete payload.
+/// For a value held inside its field: the gap left by the /ByteRange holds exactly its /Contents.
+pub fn gap_is_contents(gap: &[u8], dict: &Dict) -> bool {
+    let mut lx = Lexer::new(gap, 0);
+    dict.keys().filter(|&k| k == b"Contents").count() == 1
+        && matches!(lx.next_tok(), Some((0, Tok::Str(b)))
+            if lx.pos == gap.len()
+                && dict.get(b"Contents").and_then(Obj::as_str) == Some(&b[..])
+                && is_hex_value(gap, &b, dict))
+}
+
+fn is_hex_value(raw: &[u8], bytes: &[u8], dict: &Dict) -> bool {
+    let Some(hex) = raw.strip_prefix(b"<").and_then(|h| h.strip_suffix(b">")) else {
+        return false;
+    };
+    let mut digits = hex.iter().filter(|&&b| !is_ws(b));
+    digits.clone().count() == bytes.len() * 2
+        && digits.all(u8::is_ascii_hexdigit)
+        && valid_payload(bytes, dict.name(b"SubFilter"))
+}
+
+pub fn contents_span(data: &[u8], off: usize, dict: &Dict) -> Option<(usize, usize)> {
+    if dict.keys().filter(|&k| k == b"Contents").count() != 1 {
+        return None;
+    }
     let (_, _, after) = crate::obj::read_obj_header(data, off)?;
     let mut lx = Lexer::new(data, after);
     let mut depth = 0i32;
@@ -352,7 +542,10 @@ pub fn contents_span(data: &[u8], off: usize) -> Option<(usize, usize)> {
                 }
             }
             Tok::Name(n) if depth == 1 => pending_contents = n == b"Contents",
-            Tok::Str(_) if depth == 1 && pending_contents => return Some((start, lx.pos)),
+            Tok::Str(bytes) if depth == 1 && pending_contents => {
+                return is_hex_value(data.get(start..lx.pos)?, &bytes, dict)
+                    .then_some((start, lx.pos));
+            }
             Tok::Keyword(k) if k == b"endobj" || k == b"stream" => return None,
             _ => pending_contents = false,
         }
@@ -365,15 +558,40 @@ pub struct SigFound {
     pub obj: Ref,
     pub first_rev: usize,
     pub dict: Dict,
-    pub loc: Loc,
+    /// `None` when the field holds the dictionary itself.
+    pub loc: Option<Loc>,
     pub field: Option<String>,
     pub doc_timestamp: bool,
 }
 
 /// Signature-value dictionaries in any revision (first version of each object).
 pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
-    let mut seen: HashSet<Ref> = HashSet::new();
+    // Field names from the AcroForm of every revision (latest name wins).
+    let mut names: HashMap<Ref, String> = HashMap::new();
     let mut out = Vec::new();
+    let mut seen_direct: HashSet<(Option<Ref>, String)> = HashSet::new();
+    for rev in 1..=doc.revs.len() {
+        for f in sig_fields(doc, rev) {
+            match f.value {
+                SigValue::Object(v) => {
+                    names.insert(v, f.name);
+                }
+                SigValue::Direct(dict) => {
+                    if seen_direct.insert((f.owner, f.name.clone())) {
+                        out.push(SigFound {
+                            obj: f.owner.unwrap_or((0, 0)),
+                            first_rev: rev,
+                            doc_timestamp: dict.type_is(b"DocTimeStamp"),
+                            dict,
+                            loc: None,
+                            field: Some(f.name),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    let mut seen: HashSet<Ref> = HashSet::new();
     for rev in 1..=doc.revs.len() {
         for (num, _) in doc.section_entries(rev) {
             let Some(g) = doc.gen_of(rev, num) else {
@@ -386,10 +604,17 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
             let Some((o, loc)) = doc.resolve_loc(rev, r) else {
                 continue;
             };
-            let Obj::Dict(d) = o else { continue };
-            let is_sig = d.get(b"ByteRange").and_then(Obj::as_array).is_some()
-                && matches!(d.get(b"Contents"), Some(Obj::Str(_)))
-                && (d.type_is(b"Sig") || d.type_is(b"DocTimeStamp") || !d.has(b"Type"));
+            let field = names.get(&r).cloned();
+            // The value of a signature field counts whatever its form or /Type.
+            let d = match o {
+                Obj::Dict(d) => d,
+                Obj::Stream(s) if field.is_some() => s.dict,
+                _ => continue,
+            };
+            let is_sig = field.is_some()
+                || d.get(b"ByteRange").and_then(Obj::as_array).is_some()
+                    && matches!(d.get(b"Contents"), Some(Obj::Str(_)))
+                    && (d.type_is(b"Sig") || d.type_is(b"DocTimeStamp") || !d.has(b"Type"));
             if is_sig {
                 seen.insert(r);
                 out.push(SigFound {
@@ -397,27 +622,30 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
                     first_rev: rev,
                     doc_timestamp: d.type_is(b"DocTimeStamp"),
                     dict: d,
-                    loc,
-                    field: None,
+                    loc: Some(loc),
+                    field,
                 });
             }
         }
     }
-    // Field names from the AcroForm of every revision (latest name wins).
-    let mut names: HashMap<Ref, String> = HashMap::new();
-    for rev in 1..=doc.revs.len() {
-        for (v, name) in sig_fields(doc, rev) {
-            names.insert(v, name);
-        }
-    }
-    for s in out.iter_mut() {
-        s.field = names.get(&s.obj).cloned();
-    }
+    out.sort_by_key(|s| s.first_rev);
     out
 }
 
-/// (signature value ref, full field name) of signature fields in revision `rev`.
-pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<(Ref, String)> {
+pub enum SigValue {
+    Object(Ref),
+    Direct(Dict),
+}
+
+pub struct SigField {
+    /// The field's own object, when it has one.
+    pub owner: Option<Ref>,
+    pub name: String,
+    pub value: SigValue,
+}
+
+/// Signature fields with a value in revision `rev`.
+pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
     let mut out = Vec::new();
     let Some(cat) = doc.catalog(rev) else {
         return out;
@@ -459,9 +687,30 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<(Ref, String)> {
         };
         let ft = d.name(b"FT").map(<[u8]>::to_vec).or(ft);
         if ft.as_deref() == Some(b"Sig")
-            && let Some(Obj::Ref(n, g)) = d.get(b"V")
+            && let Some(v) = d.get(b"V")
         {
-            out.push(((*n, *g), name.clone()));
+            let mut v = v.clone();
+            let mut at = None;
+            for _ in 0..8 {
+                let Some(r) = v.as_ref() else { break };
+                at = Some(r);
+                match doc.resolve(rev, r) {
+                    Some(next @ Obj::Ref(..)) => v = next,
+                    _ => break,
+                }
+            }
+            let value = match (at, v) {
+                (Some(r), _) => Some(SigValue::Object(r)),
+                (None, Obj::Dict(d)) => Some(SigValue::Direct(d)),
+                _ => None,
+            };
+            if let Some(value) = value {
+                out.push(SigField {
+                    owner: f.as_ref(),
+                    name: name.clone(),
+                    value,
+                });
+            }
         }
         if let Some(Obj::Array(kids)) = d.get(b"Kids").and_then(|k| doc.deref(rev, k)) {
             for k in kids.into_iter().rev() {
@@ -472,9 +721,9 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<(Ref, String)> {
     out
 }
 
-/// DocMDP permission of a signature: from the catalog /Perms /DocMDP of any revision or the
+/// DocMDP permission of a signature: from the signed revision's catalog /Perms /DocMDP or the
 /// signature's own /Reference transform.
-pub fn docmdp_level(doc: &Doc, s: &SigFound) -> Option<u8> {
+pub fn docmdp_level(doc: &Doc, signature: Ref, rev: usize) -> Option<u8> {
     let from_refs = |d: &Dict, rev: usize| -> Option<u8> {
         let refs = doc.deref(rev, d.get(b"Reference")?)?;
         for r in refs.as_array()? {
@@ -490,20 +739,117 @@ pub fn docmdp_level(doc: &Doc, s: &SigFound) -> Option<u8> {
         }
         None
     };
-    let mut certified = false;
-    for rev in s.first_rev..=doc.revs.len() {
-        if let Some(cat) = doc.catalog(rev)
-            && let Some(perms) = cat.get(b"Perms").and_then(|p| doc.get_dict(rev, p))
-            && perms.get(b"DocMDP").and_then(Obj::as_ref) == Some(s.obj)
-        {
-            certified = true;
-            break;
-        }
-    }
-    let lvl = from_refs(&s.dict, s.first_rev);
+    let dict = match doc.resolve(rev, signature)? {
+        Obj::Dict(d) => match d.get(b"V") {
+            Some(Obj::Dict(v)) => v.clone(),
+            _ => d,
+        },
+        Obj::Stream(s) => s.dict,
+        _ => return None,
+    };
+    let certified = doc
+        .catalog(rev)
+        .and_then(|cat| cat.get(b"Perms").and_then(|p| doc.get_dict(rev, p)))
+        .is_some_and(|perms| perms.get(b"DocMDP").and_then(Obj::as_ref) == Some(signature));
+    let lvl = from_refs(&dict, rev);
     if certified {
         Some(lvl.unwrap_or(2))
     } else {
         lvl
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_certificate_must_match_the_signer_identifier() {
+        let doc = Doc::open(include_bytes!(
+            "../../../examples/sample/evidence/signed-then-modified.pdf"
+        ));
+        let sigs = find_signatures(&doc);
+        let cms = sigs[0].dict.get(b"Contents").unwrap().as_str().unwrap();
+        let ci = tlv(cms).unwrap().0;
+        let sd = tlv(children(ci.content)[1].content).unwrap().0;
+        let fields = children(sd.content);
+        let si = tlv(fields.last().unwrap().content).unwrap().0;
+        let sid = children(si.content)[1];
+        let certs: Vec<_> = children(fields[3].content)
+            .iter()
+            .map(|c| [x509_cert::Certificate::from_der(c.raw).unwrap()])
+            .filter(|cert| find_signer(cert, &sid).is_some())
+            .collect();
+        assert_eq!(certs.len(), 1);
+        let mut other = sid.raw.to_vec();
+        *other.last_mut().unwrap() ^= 1;
+        assert!(find_signer(&certs[0], &tlv(&other).unwrap().0).is_none());
+        assert!(find_signer(&certs[0], &tlv(&[0x80, 1, 1]).unwrap().0).is_none());
+    }
+
+    fn der(tag: u8, content: &[u8]) -> Vec<u8> {
+        let mut v = vec![tag, 0x82];
+        v.extend(u16::try_from(content.len()).unwrap().to_be_bytes());
+        v.extend_from_slice(content);
+        v
+    }
+
+    /// The sample's CMS with the content of its signerInfos replaced.
+    fn with_signers(cms: &[u8], edit: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+        let ci = children(tlv(cms).unwrap().0.content);
+        let fields = children(tlv(ci[1].content).unwrap().0.content);
+        let (infos, head) = fields.split_last().unwrap();
+        let mut sd: Vec<u8> = head.iter().flat_map(|t| t.raw.to_vec()).collect();
+        sd.extend(der(0x31, &edit(infos.content)));
+        let explicit = der(0xa0, &der(0x30, &sd));
+        der(0x30, &[ci[0].raw, &explicit].concat())
+    }
+
+    #[test]
+    fn failures_stay_visible_when_the_signer_data_is_edited() {
+        let bytes = include_bytes!("../../../examples/sample/evidence/signed-then-modified.pdf");
+        let doc = Doc::open(bytes);
+        let sig = &find_signatures(&doc)[0];
+        let cms = sig.dict.get(b"Contents").unwrap().as_str().unwrap();
+        let br: Vec<usize> = sig
+            .dict
+            .get(b"ByteRange")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_int().unwrap() as usize)
+            .collect();
+        let good = [&bytes[..br[1]], &bytes[br[2]..br[2] + br[3]]];
+        let mut altered = good[0].to_vec();
+        altered[20] ^= 1;
+        let altered = [&altered[..], good[1]];
+
+        let c = check_cms(cms, &good);
+        assert_eq!((c.digest_ok, c.signature_ok), (Some(true), Some(true)));
+        assert_eq!(c.unchecked, None);
+
+        let twice = with_signers(cms, |si| [si, si].concat());
+        assert_eq!(check_cms(&twice, &altered).digest_ok, Some(false));
+        let c = check_cms(&twice, &good);
+        assert_eq!((c.digest_ok, c.signature_ok), (None, None));
+        assert_eq!(c.unchecked, Some("several_signers"));
+
+        // Another serial number in the signer identifier.
+        let other = with_signers(cms, |si| {
+            let info = tlv(si).unwrap().0;
+            let fields = children(info.content);
+            let mut all: Vec<Vec<u8>> = fields.iter().map(|t| t.raw.to_vec()).collect();
+            *all[1].last_mut().unwrap() ^= 1;
+            der(0x30, &all.concat())
+        });
+        let c = check_cms(&other, &good);
+        assert_eq!(
+            (c.signature_ok, c.unchecked),
+            (None, Some("signer_certificate_not_found"))
+        );
+
+        let none = with_signers(cms, |_| Vec::new());
+        assert_eq!(check_cms(&none, &good).unchecked, Some("several_signers"));
     }
 }

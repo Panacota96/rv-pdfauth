@@ -390,7 +390,8 @@ Details that matter in court:
 
 - A `%%EOF` inside a stream or string is not a marker: complete objects are skipped by the scan.
 - With more than 2000 markers, the first 1999 are kept and the rest are merged into the last revision (warning).
-- Each revision's `startxref` is the **last** `startxref` keyword between its start and its `%%EOF`.
+- Each revision requires one `startxref` before `%%EOF`. A second marker produces a warning and
+  `XREF_OFFSETS_INCONSISTENT`. The last scanned keyword supplies the offset.
 - Linearized files ("fast web view") end their first-page section with `startxref 0` + `%%EOF`; that is not an
   edit, so it is merged into revision 1 (ISO 32000-1 Annex F).
 - When the parser finds no `%%EOF` at all, the core falls back to a plain byte search for `%%EOF`
@@ -410,12 +411,19 @@ stateDiagram-v2
     Hybrid --> VerifyEntries: merge stream entries into free / missing slots
     ReadSection --> ScanSection: section cannot be parsed
     ScanSection --> [*]: xref_kind none, objects from the scan, inconsistent
-    VerifyEntries --> [*]: consistent if every entry points at its object
+    VerifyEntries --> ReadSection: /Prev within this revision
+    VerifyEntries --> [*]: no more sections in this revision
 ```
 
 - **Table** entries are `offset gen n|f`; **stream** entries are decoded with `/W` (3 fields, ≤ 8 bytes each)
-  and `/Index` (default `[0 /Size]`); types 0 free, 1 in use, 2 compressed (in an object stream); other types are
-  ignored (ISO 32000-1 §7.5.8.3).
+  and `/Index` (default `[0 /Size]`); types 0 free, 1 in use, 2 compressed (in an object stream). Any other type
+  is a null reference (ISO 32000-1 §7.5.8.3): the object counts as absent from that revision on, with a warning
+  and `XREF_OFFSETS_INCONSISTENT`, because readers can differ.
+- **`/Size`** must be a positive integer greater than every in-use object number that its section lists and that is
+  visible in the revision (§7.5.5). Otherwise the revision gets one warning and `XREF_OFFSETS_INCONSISTENT`. A
+  `/Size` equal to the highest number, a known writer mistake, gives only a warning unless it is lower than the
+  previous revision's. The
+  two sections of a linearized first revision are judged together.
 - **Consistency** (`xref_consistent`, finding `XREF_OFFSETS_INCONSISTENT`): every in-use entry (object ≠ 0) must
   be inside the revision and point, after at most 4 whitespace bytes, at `num gen obj` with the same numbers;
   every compressed entry must name an object stream whose index holds that object number (not checked for
@@ -423,10 +431,16 @@ stateDiagram-v2
   with their offsets.
 - **Not silently repaired**: when an xref offset is wrong, the object is taken from the scan (last copy of that
   number/generation before the end of the revision) and a warning names both offsets.
-- `/Prev` that does not point at the previous revision's section, a missing `/Prev`, or a trailer without
+- The reader follows `/Prev` within the revision, keeping the newest entry for each object. Repeated entries
+  within a table, within a stream or across sections linked by `/Prev` produce warnings and
+  `XREF_OFFSETS_INCONSISTENT`, even when they agree. A cycle or more than 64 linked
+  sections also marks the revision inconsistent.
+- An outgoing `/Prev` that does not point at the previous revision's section, a missing `/Prev`, or a trailer without
   `/Root`, `/Info`, `/Encrypt` (inherited from the previous revision) produce **warnings**, not findings.
 - **Hybrid** files (table + `/XRefStm`, ISO 32000-1 §7.5.8.4) are reported as `HYBRID_XREF` because readers that
-  ignore `/XRefStm` and readers that use it can see different objects; conflicting entries are warned.
+  ignore `/XRefStm` and readers that use it can see different objects. Matching entries across the table and
+  stream produce an informational warning. Conflicts also set `xref_consistent` to false. A free table slot
+  can represent a compressed object in the stream.
 - **Where the warnings are.** The PDF layer returns them as `PdfReport.warnings` (byte offset + message, at most
   500, then one "further warnings suppressed" entry; duplicates removed). The core writes the complete list to
   `warnings.json` in the item folder (kind `parser_warnings`, schema `rakvor.pdf-warnings/1`: `count`,
@@ -466,13 +480,13 @@ Both values equal the SHA-256 recorded in the audit log for `revisions/rev-01.pd
 
 ## B6 What changed in each revision
 
-For revision *k* ≥ 2, only the object numbers listed in **its own** xref section are examined
+For revision *k* ≥ 2, the reader examines the object numbers in all of its linked xref sections
 ([analysis.rs](../src/pdf/src/analysis.rs) `delta`):
 
 | Entry in revision *k* | Seen in revision *k−1* | Classified as |
 | --- | --- | --- |
 | in use | absent | `objects_added` |
-| in use | present, other generation or other content | `objects_changed` (streams compared by dictionary without `/Length` + raw bytes) |
+| in use | present, other generation or other content | `objects_changed` (streams require usable `/Length` values to compare raw bytes and the remaining dictionary) |
 | in use | present, same content | not counted (re-listed only) |
 | free | present | `objects_deleted` |
 
@@ -490,7 +504,7 @@ and rendered by the visual diff. Pages beyond the previous page count count as c
 flowchart TB
     O["added / changed object"] --> M{"Info dict or<br/>catalog /Metadata?"}
     M -->|yes| KM["metadata"]
-    M -->|no| N{"/Annots or /Fields array,<br/>XRef / ObjStm stream,<br/>AcroForm DR resources?"}
+    M -->|no| N{"/Annots or /Fields array,<br/>new XRef / ObjStm stream,<br/>AcroForm DR resources?"}
     N -->|yes| NE["neutral"]
     N -->|no| S{"/ByteRange + /Contents,<br/>or DSS data?"}
     S -->|yes| KS["signature"]
@@ -506,8 +520,11 @@ flowchart TB
 
 Allowed key sets: catalog → `/AcroForm /Perms /DSS /Metadata /Extensions`; AcroForm →
 `/Fields /SigFlags /DR /DA /NeedAppearances`; page → `/Annots` only (and removing an annotation is
-`annotations`). Any deleted object adds `other`. The classification is heuristic (this is stated in the
-`DOCMDP_VIOLATION` wording).
+`annotations`). Deletions, unreadable replacements and replacement streams with unusable `/Length` count
+as `other`. Relocating an `/XRef` or `/ObjStm` stream leaves it unchanged when both lengths are usable and
+the full dictionaries and raw bytes match. Changing an object stream or switching to either structural
+type counts as `other`. A changed `/XRef` stream is neutral only if each revision uses its copy as an xref
+section and neither revision references it as a document object. The classification is heuristic.
 
 ## B7 Metadata and dates
 
@@ -613,7 +630,7 @@ encrypted files. It tracks only what the findings need:
 
 ### ByteRange
 
-A PDF signature dictionary holds `/ByteRange [a b c d]` and `/Contents <hex CMS>`. The signed bytes are
+A PDF signature dictionary holds `/ByteRange [a b c d]` and `/Contents <hex value>`. The signed bytes are
 `file[a .. a+b] ‖ file[c .. c+d]`; the gap `[a+b, c)` is the `/Contents` string itself (ISO 32000-1 §12.8.1).
 
 ![ByteRange of the signature in signed-then-modified.pdf](images/theory/byterange-signed-then-modified.svg)
@@ -632,9 +649,9 @@ end of revision 2 = 10313 + 662 = 10975 → the signature covers revision 2 exac
 flowchart TB
     S["signature dictionary<br/>/ByteRange + /Contents string"] --> R{"4 values, a = 0,<br/>a+b ≤ c?"}
     R -->|no| F1["byterange_not_at_revision_end"]
-    R -->|yes| E{"c + d = end of a revision<br/>(after EOL or right after %%EOF)?"}
+    R -->|yes| E{"c + d reaches the revision end<br/>apart from at most one line ending?"}
     E -->|no| F1
-    E -->|yes| G{"gap = exactly the<br/>/Contents token?"}
+    E -->|yes| G{"gap = one hexadecimal /Contents<br/>with one DER or BER value for the SubFilter<br/>and only zero padding?"}
     G -->|no| F2["byterange_gap_not_contents"]
     G -->|yes| C{"SubFilter adbe.pkcs7.detached<br/>or ETSI.CAdES.detached?"}
     C -->|no| NC["digest / signature: not checked"]
@@ -644,14 +661,27 @@ flowchart TB
     V -->|fails| F4["signature_invalid"]
 ```
 
-- Any of `F1`–`F4` → `SIGNATURE_INTEGRITY_FAILED` (high) with the reasons. Every signature also gets
+- The gap must exactly match a single hexadecimal `/Contents` string. PDF whitespace (NUL, tab, LF, form
+  feed, CR and space) may separate digits. The decoded bytes must contain one complete DER or BER value followed
+  only by optional zero padding. For `adbe.pkcs7.detached`, `ETSI.CAdES.detached`, `adbe.pkcs7.sha1` and
+  `ETSI.RFC3161`, the value must be a CMS SignedData envelope.
+- The signed range must reach the revision boundary, allowing at most one
+  unsigned LF, CR or CRLF. For the final revision this check includes all bytes to the end of the file.
+  Only signatures with `covers_revision` set appear in the revision's `signed_by` list.
+- Any of `F1`–`F4` → `SIGNATURE_INTEGRITY_FAILED` (high) with the reasons.
+- When none of them fails, a signature value that could not be checked gives `SIGNATURE_NOT_CHECKED` (medium) with
+  the reason: another format or algorithm, no signer certificate, several signers, a CMS that cannot be read or a
+  field value without signature data. A change to the file may then go unnoticed by this tool. With several signers, any that fails still counts as a failure.
+- The value of a signature field is examined whatever its `/Type` says, whether it is a separate object or is
+  written inside the field.
+- Every signature also gets
   `SIGNATURE_PRESENT_TRUST_NOT_VERIFIED` (info).
-- Supported: digests SHA-256/384/512; signature algorithms `rsaEncryption`, `sha256/384/512WithRSAEncryption`
-  (PKCS #1 v1.5, RFC 8017). **Not checked** (value `null`, warning in the report): SHA-1, ECDSA, RSASSA-PSS, other
-  SubFilters (`adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1`), or no signer certificate in the CMS. "Not checked" is not
-  "valid".
-- The signer is found by issuer + serial or subject key identifier; if not found and the CMS holds exactly one
-  certificate, that one is used. Signing time comes from the CMS `signingTime` attribute, else `/M`.
+- Only the two detached SubFilters above receive cryptographic checks. Other formats leave `digest_ok`
+  and `signature_ok` at `null` (unchecked), even when coverage passes. The reader supports SHA-256/384/512
+  and `rsaEncryption`, `sha256/384/512WithRSAEncryption` (PKCS #1 v1.5, RFC 8017). Unsupported algorithms
+  (SHA-1, ECDSA, RSASSA-PSS) or a missing signer certificate leave the affected check at `null`.
+- The reader requires one `SignerInfo`. Its issuer and serial number or subject key identifier must match
+  the certificate, even when the CMS contains only one. Signing time comes from CMS `signingTime` or `/M`.
 - **Not validated**: certificate chain, trust lists (EU Trusted List, Colombian ECD roots), revocation, embedded
   signature timestamps, LTV data. ADR 0001 scopes v1 to cryptographic integrity; trust is "not proven".
 
@@ -663,8 +693,8 @@ signatures alone do not raise it (they may still breach DocMDP).
 
 ### DocMDP
 
-The certification level *P* comes from the catalog `/Perms /DocMDP` reference to this signature (any revision
-from the signed one on) or from the signature's `/Reference` transform with `TransformMethod /DocMDP`; a
+The reader takes the certification level *P* from the signed revision's catalog `/Perms /DocMDP` reference
+to this signature or its `/Reference` transform with `TransformMethod /DocMDP`. A
 certifying signature without `/P` is level 2 (ISO 32000-1 §12.8.2.2).
 
 | *P* | Change kinds allowed after the signature (code) | ISO 32000-1 §12.8.2.2 meaning |

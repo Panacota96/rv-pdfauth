@@ -291,7 +291,7 @@
     },
     "XREF_OFFSETS_INCONSISTENT": {
       "title": "Références croisées incohérentes",
-      "shows": "Dans la ou les révisions %{revisions}, les références croisées ne pointent pas vers les objets qu'elles annoncent, ou startxref pointe au mauvais endroit. Les objets ont été retrouvés en parcourant le fichier ; chaque cas figure dans les avertissements.",
+      "shows": "Dans la ou les révisions %{revisions}, les références croisées sont incohérentes : entrées qui ne pointent pas vers leurs objets, répétées, contradictoires ou de type inconnu, /Size trop petit, ou startxref erroné ou répété. Les lecteurs peuvent alors afficher des contenus différents. Les avertissements énumèrent chaque cas.",
       "does_not_prove": "Des logiciels défectueux ou des transferts endommagés produisent aussi des décalages erronés ; cela montre que le fichier n'a pas été écrit proprement par un outil standard, non qu'il a été manipulé."
     },
     "HYBRID_XREF": {
@@ -313,6 +313,11 @@
       "title": "Échec du contrôle d'intégrité de la signature",
       "shows": "La signature %{field} a échoué à un contrôle d'intégrité (%{reason}). digest_mismatch : les octets signés ne correspondent plus à l'empreinte enregistrée dans la signature ; signature_invalid : la valeur de la signature ne se vérifie pas avec la clé publique du signataire ; byterange_* : la plage d'octets signée ne couvre pas exactement une révision moins la signature elle-même.",
       "does_not_prove": "Cela montre que la signature ne protège pas les octets dans leur état actuel ; cela n'indique pas qui les a modifiés, et un transfert endommagé peut aussi en être la cause."
+    },
+    "SIGNATURE_NOT_CHECKED": {
+      "title": "Signature électronique non contrôlée",
+      "shows": "Le fichier contient la signature %{field}, mais cet outil n'a pas pu contrôler sa valeur cryptographique : %{reason}. Le fichier a pu être modifié après la signature sans que cet outil le détecte. Contrôlez la signature avec un autre validateur.",
+      "does_not_prove": "De nombreuses signatures valides utilisent des formats ou des algorithmes que cet outil ne prend pas en charge. Cela n'indique ni que la signature est invalide ni que le fichier a été altéré."
     },
     "SIGNATURE_PRESENT_TRUST_NOT_VERIFIED": {
       "title": "Signature électronique présente (confiance non vérifiée)",

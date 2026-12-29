@@ -366,13 +366,13 @@ struct Delta {
     deleted: Vec<Ref>,
 }
 
-/// Replacements require readable objects with known stream bounds. The replaced copy may have a
-/// repaired length: the fault was there before the change.
+/// Replacements require readable objects with known stream bounds. Replaced metadata may have
+/// a repaired length: the fault was there before, and no reader draws it on a page.
 fn comparable_object(doc: &Doc, rev: usize, r: Ref, replaced: bool) -> Option<Obj> {
     let (obj, loc) = doc.resolve_loc(rev, r)?;
     if obj
         .as_stream()
-        .is_some_and(|s| s.length_repaired && (!replaced || structural(&s.dict)))
+        .is_some_and(|s| s.length_repaired && !(replaced && s.dict.type_is(b"Metadata")))
         || matches!(&obj, Obj::Dict(d) if structural(d))
     {
         return None;

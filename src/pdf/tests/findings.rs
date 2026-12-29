@@ -728,17 +728,22 @@ fn a_size_equal_to_the_highest_number_is_only_a_warning() {
 }
 
 #[test]
-fn a_length_that_was_already_wrong_is_not_a_later_change() {
-    let mut b = simple("q", INFO_RL);
-    b.obj(4, "<< /Length 99 >>\nstream\nQ\nendstream")
-        .revision("/Root 1 0 R");
-    b.stream(4, "", b"Q").revision("/Root 1 0 R");
-    let r = analyze(&b.buf, &PdfOptions::default());
-    assert_eq!(r.revisions[1].objects_changed, ["4 0"]);
-    assert!(r.revisions[2].objects_changed.is_empty());
-    b.stream(4, "", b"q").revision("/Root 1 0 R");
-    let r = analyze(&b.buf, &PdfOptions::default());
-    assert_eq!(r.revisions[3].objects_changed, ["4 0"]);
+fn a_length_that_was_already_wrong_matters_only_for_page_content() {
+    for (kind, unchanged) in [("/Type /Metadata /Subtype /XML", true), ("", false)] {
+        let mut b = simple("q", INFO_RL);
+        b.obj(8, &format!("<< {kind} /Length 99 >>\nstream\nQ\nendstream"))
+            .revision("/Root 1 0 R");
+        b.stream(8, kind, b"Q").revision("/Root 1 0 R");
+        let r = analyze(&b.buf, &PdfOptions::default());
+        assert_eq!(
+            r.revisions[2].objects_changed.is_empty(),
+            unchanged,
+            "{kind}"
+        );
+        b.stream(8, kind, b"q").revision("/Root 1 0 R");
+        let r = analyze(&b.buf, &PdfOptions::default());
+        assert_eq!(r.revisions[3].objects_changed, ["8 0"]);
+    }
 }
 
 #[test]

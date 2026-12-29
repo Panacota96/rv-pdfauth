@@ -671,11 +671,11 @@ flowchart TB
 - Any of `F1`–`F4` → `SIGNATURE_INTEGRITY_FAILED` (high) with the reasons.
 - When none of them fails, a signature value that could not be checked gives `SIGNATURE_NOT_CHECKED` (medium) with
   the reason: another format or algorithm, no signer certificate, several signers, a CMS that cannot be read or a
-  field value without signature data. A change to the file may then go unnoticed by this tool. With several signers, any that fails still counts as a failure.
-- The value of a signature field is examined whatever its `/Type` says, whether it is a separate object or is
-  written inside the field.
-- Every signature also gets
-  `SIGNATURE_PRESENT_TRUST_NOT_VERIFIED` (info).
+  field value without signature data. A change to the file may then go unnoticed by this tool. With several
+  signers, any that fails still counts as a failure.
+- Any dictionary with a `/ByteRange` array and a `/Contents` string counts as a signature, whatever its `/Type`
+  says. So does the value of a signature field, whether it is a separate object or is written inside the field.
+- Every signature also gets `SIGNATURE_PRESENT_TRUST_NOT_VERIFIED` (info).
 - Only the two detached SubFilters above receive cryptographic checks. Other formats leave `digest_ok`
   and `signature_ok` at `null` (unchecked), even when coverage passes. The reader supports SHA-256/384/512
   and `rsaEncryption`, `sha256/384/512WithRSAEncryption` (PKCS #1 v1.5, RFC 8017). Unsupported algorithms

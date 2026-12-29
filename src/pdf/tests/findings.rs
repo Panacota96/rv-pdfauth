@@ -664,6 +664,28 @@ fn a_signature_is_seen_whatever_holds_its_value() {
 }
 
 #[test]
+fn a_field_path_may_use_other_generations_and_an_indirect_type() {
+    for (fields, v) in [
+        ("8 0", "7 0"),
+        ("8 5", "7 0"),
+        ("8 0", "7 5"),
+        ("8 5", "7 5"),
+    ] {
+        let mut b = simple("q", INFO_RL);
+        let catalog =
+            format!("<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{fields} R] >> >>");
+        b.obj(1, &catalog)
+            .obj(7, "<< /Type /Sox /Contents <3000> >>")
+            .obj(8, &format!("<< /FT 9 0 R /T (s) /V {v} R >>"))
+            .obj(9, "/Sig")
+            .revision("/Root 1 0 R");
+        let r = analyze(&b.buf, &PdfOptions::default());
+        assert_eq!(r.signatures.len(), 1, "{fields} {v}");
+        assert_eq!(r.signatures[0].field, "s", "{fields} {v}");
+    }
+}
+
+#[test]
 fn a_field_value_without_signature_data_is_reported_once() {
     for value in [
         "<< /Type /Sig >>",

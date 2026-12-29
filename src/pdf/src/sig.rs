@@ -499,7 +499,6 @@ fn valid_payload(bytes: &[u8], sub_filter: Option<&[u8]>) -> bool {
         && matches!(ber_value(content, 1), Some((Tlv { tag: 0xa0, .. }, [])))
 }
 
-/// Byte span of a single hexadecimal /Contents with a complete payload.
 /// For a value held inside its field: the gap left by the /ByteRange holds exactly its /Contents.
 pub fn gap_is_contents(gap: &[u8], dict: &Dict) -> bool {
     let mut lx = Lexer::new(gap, 0);
@@ -520,6 +519,7 @@ fn is_hex_value(raw: &[u8], bytes: &[u8], dict: &Dict) -> bool {
         && valid_payload(bytes, dict.name(b"SubFilter"))
 }
 
+/// Byte span of a single hexadecimal /Contents with a complete payload.
 pub fn contents_span(data: &[u8], off: usize, dict: &Dict) -> Option<(usize, usize)> {
     if dict.keys().filter(|&k| k == b"Contents").count() != 1 {
         return None;
@@ -605,7 +605,8 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
                 continue;
             };
             let field = names.get(&r).cloned();
-            // The value of a signature field counts whatever its form or /Type.
+            // The value of a signature field counts whatever its form. Any other dictionary
+            // counts when it holds signature data, whatever its /Type.
             let d = match o {
                 Obj::Dict(d) => d,
                 Obj::Stream(s) if field.is_some() => s.dict,
@@ -613,8 +614,7 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
             };
             let is_sig = field.is_some()
                 || d.get(b"ByteRange").and_then(Obj::as_array).is_some()
-                    && matches!(d.get(b"Contents"), Some(Obj::Str(_)))
-                    && (d.type_is(b"Sig") || d.type_is(b"DocTimeStamp") || !d.has(b"Type"));
+                    && matches!(d.get(b"Contents"), Some(Obj::Str(_)));
             if is_sig {
                 seen.insert(r);
                 out.push(SigFound {
@@ -646,14 +646,22 @@ pub struct SigField {
 
 /// Signature fields with a value in revision `rev`.
 pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
+    // Some readers ignore the generation, so follow each reference to the live object.
+    let live = |o: &Obj| match o {
+        Obj::Ref(n, g) => Obj::Ref(*n, doc.gen_of(rev, *n).unwrap_or(*g)),
+        _ => o.clone(),
+    };
     let mut out = Vec::new();
     let Some(cat) = doc.catalog(rev) else {
         return out;
     };
-    let Some(af) = cat.get(b"AcroForm").and_then(|a| doc.get_dict(rev, a)) else {
+    let Some(af) = cat
+        .get(b"AcroForm")
+        .and_then(|a| doc.get_dict(rev, &live(a)))
+    else {
         return out;
     };
-    let Some(fields) = af.get(b"Fields").and_then(|f| doc.deref(rev, f)) else {
+    let Some(fields) = af.get(b"Fields").and_then(|f| doc.deref(rev, &live(f))) else {
         return out;
     };
     let mut stack: Vec<(Obj, String, Option<Vec<u8>>, usize)> = fields
@@ -661,7 +669,7 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
         .unwrap_or(&[])
         .iter()
         .rev()
-        .map(|f| (f.clone(), String::new(), None, 0))
+        .map(|f| (live(f), String::new(), None, 0))
         .collect();
     let mut visited = HashSet::new();
     while let Some((f, parent, ft, depth)) = stack.pop() {
@@ -685,17 +693,21 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
             (true, Some(t)) => t,
             (false, Some(t)) => format!("{}.{}", parent, t),
         };
-        let ft = d.name(b"FT").map(<[u8]>::to_vec).or(ft);
+        let ft = d
+            .get(b"FT")
+            .and_then(|t| doc.deref(rev, &live(t)))
+            .and_then(|t| t.as_name().map(<[u8]>::to_vec))
+            .or(ft);
         if ft.as_deref() == Some(b"Sig")
             && let Some(v) = d.get(b"V")
         {
-            let mut v = v.clone();
+            let mut v = live(v);
             let mut at = None;
             for _ in 0..8 {
                 let Some(r) = v.as_ref() else { break };
                 at = Some(r);
                 match doc.resolve(rev, r) {
-                    Some(next @ Obj::Ref(..)) => v = next,
+                    Some(next @ Obj::Ref(..)) => v = live(&next),
                     _ => break,
                 }
             }
@@ -712,9 +724,9 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
                 });
             }
         }
-        if let Some(Obj::Array(kids)) = d.get(b"Kids").and_then(|k| doc.deref(rev, k)) {
+        if let Some(Obj::Array(kids)) = d.get(b"Kids").and_then(|k| doc.deref(rev, &live(k))) {
             for k in kids.into_iter().rev() {
-                stack.push((k, name.clone(), ft.clone(), depth + 1));
+                stack.push((live(&k), name.clone(), ft.clone(), depth + 1));
             }
         }
     }

@@ -939,8 +939,7 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
         });
         out.covers_revision = gap_ok && end_ok;
         // A field value with no signature data proves nothing and fails nothing.
-        let blank = !s.dict.has(b"ByteRange")
-            && !matches!(s.dict.get(b"Contents"), Some(Obj::Str(c)) if !c.is_empty());
+        let blank = !sig::has_signature_data(&s.dict);
         let mut unchecked = if blank {
             "no_signature_data"
         } else {

@@ -686,6 +686,57 @@ fn a_field_path_may_use_other_generations_and_an_indirect_type() {
 }
 
 #[test]
+fn the_signature_counts_and_not_what_its_number_held_before() {
+    let catalog = |v: &str| {
+        format!(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [<< /FT /Sig /T (s) {v} >>] >> >>"
+        )
+    };
+    let stream = "<< /Length 1 >>\nstream\nq\nendstream";
+    let annotation = "<< /Type /Annot /Subtype /Text /Contents (note) >>";
+    for (before, early) in [
+        ("<< /Kind /Other >>", false),
+        (stream, false),
+        (annotation, false),
+        ("<< /Type /Sig >>", false),
+        // The field already refers to its prepared value.
+        ("<< /Type /Sig >>", true),
+        ("<< /Type /Sig /Contents <> >>", true),
+    ] {
+        let mut b = simple("q", INFO_RL);
+        b.obj(7, before)
+            .obj(1, &catalog(if early { "/V 7 0 R" } else { "" }))
+            .revision("/Root 1 0 R");
+        b.obj(1, &catalog("/V 7 0 R"));
+        append_signature(&mut b, 7, "adbe.pkcs7.detached", CMS);
+        let r = analyze(&b.buf, &PdfOptions::default());
+        assert_eq!(r.signatures.len(), 1, "{before} {early}");
+        assert!(r.signatures[0].covers_revision, "{before} {early}");
+        assert_eq!(r.signatures[0].field, "s", "{before} {early}");
+        assert!(
+            !r.findings
+                .iter()
+                .any(|f| f.params.get("reason").map(String::as_str) == Some("no_signature_data")),
+            "{before} {early}"
+        );
+    }
+    // A prepared value in the field itself or in another object, replaced by the signature.
+    for before in ["/V << /Type /Sig >>", "/V 9 0 R"] {
+        let mut b = simple("q", INFO_RL);
+        b.obj(9, "<< /Type /Sig >>")
+            .obj(1, &catalog(before))
+            .revision("/Root 1 0 R");
+        let r = analyze(&b.buf, &PdfOptions::default());
+        assert_eq!(r.signatures.len(), 1, "{before}");
+        b.obj(1, &catalog("/V 7 0 R"));
+        append_signature(&mut b, 7, "adbe.pkcs7.detached", CMS);
+        let r = analyze(&b.buf, &PdfOptions::default());
+        assert_eq!(r.signatures.len(), 1, "{before}");
+        assert!(r.signatures[0].covers_revision, "{before}");
+    }
+}
+
+#[test]
 fn a_field_value_without_signature_data_is_reported_once() {
     for value in [
         "<< /Type /Sig >>",

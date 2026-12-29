@@ -564,69 +564,104 @@ pub struct SigFound {
     pub doc_timestamp: bool,
 }
 
-/// Signature-value dictionaries in any revision (first version of each object).
+/// Whether a dictionary holds any signature data. A value prepared for a later signature has none.
+pub fn has_signature_data(d: &Dict) -> bool {
+    d.has(b"ByteRange") || matches!(d.get(b"Contents"), Some(Obj::Str(c)) if !c.is_empty())
+}
+
+/// Signature-value dictionaries in any revision: for each object or field, the first version with
+/// signature data, or else its first version.
 pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
-    // Field names from the AcroForm of every revision (latest name wins).
-    let mut names: HashMap<Ref, String> = HashMap::new();
-    let mut out = Vec::new();
-    let mut seen_direct: HashSet<(Option<Ref>, String)> = HashSet::new();
+    type FieldKey = (Option<Ref>, String);
+    // Fields from the AcroForm of every revision (latest name wins), and the versions of their values.
+    let mut fields: HashMap<Ref, FieldKey> = HashMap::new();
+    let mut versions: HashSet<(Ref, Loc)> = HashSet::new();
+    let mut found: Vec<(SigFound, Option<FieldKey>)> = Vec::new();
     for rev in 1..=doc.revs.len() {
         for f in sig_fields(doc, rev) {
+            let key = (f.owner, f.name);
             match f.value {
                 SigValue::Object(v) => {
-                    names.insert(v, f.name);
-                }
-                SigValue::Direct(dict) => {
-                    if seen_direct.insert((f.owner, f.name.clone())) {
-                        out.push(SigFound {
-                            obj: f.owner.unwrap_or((0, 0)),
-                            first_rev: rev,
-                            doc_timestamp: dict.type_is(b"DocTimeStamp"),
-                            dict,
-                            loc: None,
-                            field: Some(f.name),
-                        });
+                    if let Some((_, loc)) = doc.resolve_loc(rev, v) {
+                        versions.insert((v, loc));
                     }
+                    fields.insert(v, key);
                 }
+                SigValue::Direct(dict) => found.push((
+                    SigFound {
+                        obj: f.owner.unwrap_or((0, 0)),
+                        first_rev: rev,
+                        doc_timestamp: dict.type_is(b"DocTimeStamp"),
+                        dict,
+                        loc: None,
+                        field: Some(key.1.clone()),
+                    },
+                    Some(key),
+                )),
             }
         }
     }
-    let mut seen: HashSet<Ref> = HashSet::new();
     for rev in 1..=doc.revs.len() {
         for (num, _) in doc.section_entries(rev) {
             let Some(g) = doc.gen_of(rev, num) else {
                 continue;
             };
             let r = (num, g);
-            if seen.contains(&r) {
-                continue;
-            }
             let Some((o, loc)) = doc.resolve_loc(rev, r) else {
                 continue;
             };
-            let field = names.get(&r).cloned();
-            // The value of a signature field counts whatever its form. Any other dictionary
-            // counts when it holds signature data, whatever its /Type.
+            // The value of a signature field counts whatever its form, in the versions the field
+            // refers to. Any other dictionary counts when it holds signature data, whatever its /Type.
+            let is_value = versions.contains(&(r, loc));
             let d = match o {
                 Obj::Dict(d) => d,
-                Obj::Stream(s) if field.is_some() => s.dict,
+                Obj::Stream(s) if is_value => s.dict,
                 _ => continue,
             };
-            let is_sig = field.is_some()
+            if is_value
                 || d.get(b"ByteRange").and_then(Obj::as_array).is_some()
-                    && matches!(d.get(b"Contents"), Some(Obj::Str(_)));
-            if is_sig {
-                seen.insert(r);
-                out.push(SigFound {
-                    obj: r,
-                    first_rev: rev,
-                    doc_timestamp: d.type_is(b"DocTimeStamp"),
-                    dict: d,
-                    loc: Some(loc),
-                    field,
-                });
+                    && matches!(d.get(b"Contents"), Some(Obj::Str(_)))
+            {
+                let key = fields.get(&r).cloned();
+                found.push((
+                    SigFound {
+                        obj: r,
+                        first_rev: rev,
+                        doc_timestamp: d.type_is(b"DocTimeStamp"),
+                        dict: d,
+                        loc: Some(loc),
+                        field: key.as_ref().map(|k| k.1.clone()),
+                    },
+                    key,
+                ));
             }
         }
+    }
+    // First the versions with data, each group from the oldest: the first of each object or field stays.
+    found.sort_by_key(|(s, _)| (!has_signature_data(&s.dict), s.first_rev));
+    let mut objects: HashSet<Ref> = HashSet::new();
+    let mut direct: HashSet<FieldKey> = HashSet::new();
+    // Last revision in which each field got a value with data.
+    let mut filled: HashMap<FieldKey, usize> = HashMap::new();
+    let mut out = Vec::new();
+    for (s, key) in found {
+        let new = match (&s.loc, &key) {
+            (None, Some(k)) => direct.insert(k.clone()),
+            _ => objects.insert(s.obj),
+        };
+        if !new {
+            continue;
+        }
+        if let Some(k) = key {
+            if has_signature_data(&s.dict) {
+                let last = filled.entry(k).or_default();
+                *last = s.first_rev.max(*last);
+            } else if filled.get(&k).is_some_and(|&last| last > s.first_rev) {
+                // A prepared value that the signature replaced.
+                continue;
+            }
+        }
+        out.push(s);
     }
     out.sort_by_key(|s| s.first_rev);
     out

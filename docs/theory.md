@@ -1,5 +1,7 @@
 # Theory of operation
 
+[Developer walkthrough](architecture.md#developer-walkthrough) · [Build and test](development.md)
+
 This page explains **why** each step of RV PDFAuth works, at two levels:
 
 - **[Part A — For clients, lawyers and judges](#part-a--for-clients-lawyers-and-judges)**: plain language,
@@ -249,6 +251,31 @@ part or all of the visual comparison is missing.
 ---
 
 # Part B — For examiners and opposing experts
+
+## How to interpret a run record
+
+**Can the log be intact while a report has changed?** Yes. The log records a digest of the
+report. Editing a separate HTML file leaves that recorded value unchanged. [outputs.rs](../src/core/src/outputs.rs)
+checks the recorded path stays inside the run and uses [hash.rs](../src/core/src/hash.rs) to compare
+the current bytes with the recorded value. A missing file leaves nothing to compare. A mismatch
+establishes a discrepancy but cannot tell us who changed the file or why.
+
+**Which time and version should I cite?** [time.rs](../src/core/src/time.rs) formats run times.
+A machine clock can be wrong. Keep that time distinct from a time reported by a source and from any
+independently verified timestamp. Use [env.rs](../src/core/src/env.rs) to identify the environment
+of the run. [update.rs](../src/core/src/update.rs) can tell you a newer release is available today.
+That check cannot reconstruct which version generated an earlier result.
+
+**Where should I investigate a wording difference?** Start with the structured value and its
+parameters. [events.rs](../src/core/src/events.rs) defines what front-ends can receive during a run.
+[i18n.rs](../src/core/src/i18n.rs) provides localized wording. Compare the underlying values before
+treating different translations or progress messages as different observations.
+
+### When intake runs first
+
+With `--intake hashinv`, [intake.rs](../src/core/src/intake.rs) invokes HashInv before PDF analysis.
+[case.rs](../src/core/src/case.rs) supplies the shared case records. Registering the input gives a
+reference for a later comparison. The PDF parser still has to establish what revisions it can read.
 
 ## B1 Source map and constants
 

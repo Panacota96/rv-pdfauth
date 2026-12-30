@@ -27,6 +27,26 @@ flowchart TB
     REP --> I18N
 ```
 
+## Developer walkthrough
+
+[Core API](../src/core/src/lib.rs) · [Reading run records](theory.md#how-to-interpret-a-run-record)
+
+**How does the parser bind its observations to intake?**
+
+The parser hashes the bytes it actually reads. A reference digest makes a comparison possible. Without a reference there is no equality result.
+
+Read [B3 Hashing](theory.md#b3-hashing) and inspect [pdfscan.rs](../src/core/src/pdfscan.rs).
+Before running the test, predict which result the caller should surface and which conclusion would
+require more evidence. From the repository root, after [setting up the build](development.md), run
+
+```sh
+cargo test --locked -p rv-pdfauth-core --lib parsed_bytes_are_rehashed_and_compared_with_the_first_pass
+```
+
+Expect one matching test to pass. A run with zero matching tests leaves this example unchecked.
+
+A different first-pass digest yields a high finding. With no reference, `evidence_rehash` is absent. A consumer must distinguish absence from a successful comparison.
+
 ## Modules
 
 | Module | Responsibility | Replace when building a new tool? |

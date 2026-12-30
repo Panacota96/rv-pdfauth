@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries are generated from
 [Conventional Commits](https://www.conventionalcommits.org/) by release-please and reviewed by a human.
 
+## [0.6.2](https://github.com/Panacota96/rv-pdfauth/compare/v0.6.1...v0.6.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **pdf:** improve revision reading and signature reporting ([#56](https://github.com/Panacota96/rv-pdfauth/issues/56)) ([ec38726](https://github.com/Panacota96/rv-pdfauth/commit/ec38726fcd202fac9bff11aa60739d93fc929ed6))
+
 ## [0.6.1](https://github.com/Panacota96/rv-pdfauth/compare/v0.6.0...v0.6.1) (2026-12-28)
 
 

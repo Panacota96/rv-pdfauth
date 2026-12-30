@@ -63,7 +63,7 @@ pie showData
 | Severity | Examples | Item status |
 | --- | --- | --- |
 | High | CONTENT_CHANGED_AFTER_SIGNATURE, SIGNATURE_INTEGRITY_FAILED, PARSER_FAILED, UNREADABLE | `problem` (exit code 3) |
-| Medium | VISUAL_CHANGE_BETWEEN_REVISIONS, METADATA_INFO_XMP_MISMATCH, EXTENSION_MISMATCH | `attention` |
+| Medium | SIGNATURE_NOT_CHECKED, VISUAL_CHANGE_BETWEEN_REVISIONS, METADATA_INFO_XMP_MISMATCH, EXTENSION_MISMATCH | `attention` |
 | Low | INCREMENTAL_UPDATES, HYBRID_XREF, EMBEDDED_FILES | `attention` |
 | Informational | REVISION_TIME_GAP, SIGNATURE_PRESENT_TRUST_NOT_VERIFIED, DUPLICATE | `ok` |
 
@@ -96,12 +96,13 @@ the exact rules and thresholds: [theory.md](theory.md).
 | `ONLINE_EDITOR_OR_UNLOCKER` | high | a revision was saved by an online editor or protection-removal tool |
 | `PRODUCER_STRUCTURE_MISMATCH` | medium | the structure differs from what the declared producer writes |
 | `UNKNOWN_PRODUCER` | info | a producer string not in the databases used |
-| `XREF_OFFSETS_INCONSISTENT` | medium | cross-reference data does not point at its objects, or startxref is wrong |
-| `HYBRID_XREF` | low | a classic xref table plus an `/XRefStm` stream |
-| `DATA_AFTER_FINAL_EOF` | medium | non-whitespace bytes after the last `%%EOF` |
-| `SIGNATURE_INTEGRITY_FAILED` | high | digest mismatch, invalid signature value or a ByteRange not covering exactly one revision |
+| `XREF_OFFSETS_INCONSISTENT` | medium | incorrect cross-reference targets, duplicates within a table, stream or `/Prev` chain, conflicting hybrid entries, an unknown entry type, a `/Size` that does not cover the objects in use, an unreadable section chain or an invalid or repeated startxref |
+| `HYBRID_XREF` | low | a classic xref table plus an `/XRefStm` stream. Matching entries across the two produce an informational warning only |
+| `DATA_AFTER_FINAL_EOF` | medium | A byte after the last `%%EOF` line is not PDF whitespace, or the last `startxref` is more than 576 bytes before the end of the file. If the last revision has no readable `startxref`, the distance is measured from `%%EOF`. Readers can rebuild the index and show different content. Compare the file in more than one reader. |
+| `SIGNATURE_INTEGRITY_FAILED` | high | digest mismatch, invalid signature value or incomplete revision coverage. The gap must match hexadecimal `/Contents` with one DER or BER value (CMS SignedData for CMS formats) and optional zero padding. PDF whitespace is allowed. Unchecked formats alone leave both checks at `null` |
+| `SIGNATURE_NOT_CHECKED` | medium | the cryptographic value of a signature could not be checked (unsupported format or algorithm, no signer certificate, several signers, unreadable CMS, no signature data) and no other check of it failed. A change after signing may go unnoticed |
 | `SIGNATURE_PRESENT_TRUST_NOT_VERIFIED` | info | every signature (trust is never validated) |
-| `CONTENT_CHANGED_AFTER_SIGNATURE` | high | a later revision changes page content or structure |
+| `CONTENT_CHANGED_AFTER_SIGNATURE` | high | a later revision changes pages or includes an `other` change. Identical structural streams with usable lengths can move. A changed xref stream is neutral only when both copies serve as their revision’s index and neither has document references |
 | `DOCMDP_VIOLATION` | high | later changes exceed the certification permission level |
 | `JAVASCRIPT_PRESENT` | medium | JavaScript actions or name tree |
 | `LAUNCH_ACTION` | high | a `/Launch` action |

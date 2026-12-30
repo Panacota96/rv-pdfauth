@@ -8,13 +8,15 @@ use crate::obj::{
     read_obj_header,
 };
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 /// Revisions beyond this are merged into the last one (hostile files with thousands of `%%EOF`).
 pub const MAX_REVISIONS: usize = 2000;
 /// At most this many parser warnings are kept per file (then one "further warnings suppressed" entry).
 pub const MAX_WARNINGS: usize = 500;
+/// Limit the objects read by whole-document reference scans across all revisions of one file.
+const MAX_INDEX_OBJECTS: usize = 400_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum XEntry {
@@ -51,6 +53,40 @@ pub struct Section {
     pub trailer: Dict,
 }
 
+/// Keep the largest listed number even if another entry supersedes it during merging.
+#[derive(Default)]
+struct SizeCheck {
+    highest: u32,
+    invalid_at: Option<usize>,
+    linearized: bool,
+    /// /Size of the previous revision. A revision must not shrink it.
+    previous: i64,
+    /// A section whose /Size equals its highest number, a known writer mistake.
+    one_short: Option<usize>,
+}
+
+impl SizeCheck {
+    fn record(&mut self, at: usize, trailer: &Dict, highest: u32) {
+        self.highest = self.highest.max(highest);
+        // The first-page trailer supplies /Size for both parts of a linearized revision.
+        if !self.linearized && !self.covers(at, trailer, highest) {
+            self.invalid_at.get_or_insert(at);
+        }
+    }
+
+    fn covers(&mut self, at: usize, trailer: &Dict, highest: u32) -> bool {
+        let Some(Obj::Int(size)) = trailer.get(b"Size") else {
+            return false;
+        };
+        let highest = i64::from(highest);
+        if *size == highest && *size > 0 && *size >= self.previous {
+            self.one_short.get_or_insert(at);
+            return true;
+        }
+        *size > highest
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ScanObj {
     pub num: u32,
@@ -77,6 +113,7 @@ pub struct RevInfo {
     pub start: usize,
     pub end: usize,
     pub eof_pos: usize,
+    pub startxref_pos: Option<usize>,
     pub startxref: Option<u64>,
     pub section: Option<Section>,
     /// Trailer with /Root and /Info inherited from earlier revisions when missing.
@@ -92,6 +129,10 @@ pub struct Doc<'a> {
     pub encrypted: bool,
     /// obj number → revisions (1-based, ascending) whose section lists it.
     by_num: HashMap<u32, Vec<usize>>,
+    /// Stream offsets reached through startxref, /Prev or /XRefStm within their revision.
+    xref_streams: HashSet<usize>,
+    index_objects_left: Cell<usize>,
+    index_uses: RefCell<HashMap<u32, IndexUses>>,
     /// (num, gen) → scanned offsets, ascending.
     scan_index: HashMap<Ref, Vec<usize>>,
     file_cache: RefCell<HashMap<usize, Option<Rc<IndirectObj>>>>,
@@ -102,10 +143,24 @@ pub struct Doc<'a> {
     decode_budget: Cell<u64>,
 }
 
+/// Which live objects mention one object number, as of revision `rev`.
+#[derive(Default)]
+struct IndexUses {
+    rev: usize,
+    /// Numbers whose object mentions it or cannot be read.
+    holders: HashSet<u32>,
+    /// Object stream number → the numbers read from it.
+    packed: HashMap<u32, Vec<u32>>,
+    /// Numbers whose object was found by scanning.
+    scanned: HashSet<u32>,
+}
+
 #[derive(Debug)]
 pub struct ObjStm {
     /// (object number, parsed object) in stream order.
     pub objects: Vec<(u32, Option<Obj>)>,
+    /// Object number → its first position in `objects`.
+    first: HashMap<u32, usize>,
 }
 
 /// Where a resolved object came from.
@@ -232,6 +287,9 @@ impl<'a> Doc<'a> {
             revs: Vec::new(),
             encrypted: false,
             by_num: HashMap::new(),
+            xref_streams: HashSet::new(),
+            index_objects_left: Cell::new(MAX_INDEX_OBJECTS),
+            index_uses: RefCell::new(HashMap::new()),
             scan_index,
             file_cache: RefCell::new(HashMap::new()),
             objstm_cache: RefCell::new(HashMap::new()),
@@ -295,21 +353,31 @@ impl<'a> Doc<'a> {
         let mut revs: Vec<RevInfo> = Vec::new();
         let mut start = 0usize;
         for (eof_pos, end) in eofs {
-            let startxref = self
-                .scan
-                .startxrefs
-                .iter()
-                .rev()
-                .find(|(p, _)| *p >= start && *p < eof_pos)
-                .and_then(|(_, v)| *v);
+            let markers = &self.scan.startxrefs;
+            let markers = &markers[markers.partition_point(|(p, _)| *p < start)
+                ..markers.partition_point(|(p, _)| *p < eof_pos)];
+            let (startxref_pos, startxref) =
+                markers.last().and_then(|&(p, v)| v.map(|v| (p, v))).unzip();
+            // The final marker in the bytes must agree with the token scan.
+            let last = obj::rfind(&self.data[start..eof_pos], b"startxref", eof_pos - start)
+                .map(|p| start + p);
+            let multiple =
+                markers.len() > 1 || markers.last().is_some_and(|(p, _)| Some(*p) != last);
+            if multiple {
+                self.warn(
+                    last.unwrap_or(eof_pos) as u64,
+                    "second startxref in one revision".into(),
+                );
+            }
             revs.push(RevInfo {
                 start,
                 end,
                 eof_pos,
+                startxref_pos,
                 startxref,
                 section: None,
                 trailer: Dict::default(),
-                xref_consistent: true,
+                xref_consistent: !multiple,
                 bad_entries: 0,
             });
             start = end;
@@ -326,6 +394,7 @@ impl<'a> Doc<'a> {
         if linearized && revs.len() >= 2 && revs[0].startxref == Some(0) {
             let first = revs.remove(0);
             revs[0].start = first.start;
+            revs[0].xref_consistent &= first.xref_consistent;
             self.warn(
                 first.eof_pos as u64,
                 "linearized file: first-page %%EOF merged into revision 1".into(),
@@ -339,15 +408,29 @@ impl<'a> Doc<'a> {
                 );
             }
         }
-        // Xref sections.
-        for r in revs.iter_mut() {
-            let (sec, consistent) = self.read_section(r);
-            r.section = sec;
-            r.xref_consistent = consistent;
-        }
-        // Trailers with inheritance.
+        // Xref sections and trailers with inheritance.
+        let mut live = BTreeSet::new();
         let mut prev: Option<Dict> = None;
         for (k, r) in revs.iter_mut().enumerate() {
+            let mut size = SizeCheck {
+                linearized: linearized && k == 0,
+                previous: prev.as_ref().and_then(|t| t.int(b"Size")).unwrap_or(0),
+                ..SizeCheck::default()
+            };
+            let mut hybrids = HashMap::new();
+            let (mut sec, consistent) = self.read_section(r, r.startxref, &mut size, &mut hybrids);
+            r.xref_consistent &= consistent;
+            if let Some(newest) = &mut sec {
+                self.merge_own_sections(r, newest, &mut size, &mut hybrids);
+                for (&num, entry) in &newest.entries {
+                    if *entry == XEntry::Free {
+                        live.remove(&num);
+                    } else {
+                        live.insert(num);
+                    }
+                }
+            }
+            r.section = sec;
             let mut t = r
                 .section
                 .as_ref()
@@ -361,6 +444,27 @@ impl<'a> Doc<'a> {
                 {
                     t = d;
                 }
+            }
+            let highest = size.highest.max(live.last().copied().unwrap_or(0));
+            let at = r.section.as_ref().map_or(r.eof_pos, |s| s.offset);
+            let covered = size.covers(at, &t, highest);
+            if size.invalid_at.is_some() || !covered {
+                self.warn(
+                    size.invalid_at.unwrap_or(at) as u64,
+                    format!(
+                        "revision {} has a missing or invalid /Size: each section needs a positive integer covering its in-use entries and the revision must cover object {highest}",
+                        k + 1
+                    ),
+                );
+                r.xref_consistent = false;
+            } else if let Some(at) = size.one_short {
+                self.warn(
+                    at as u64,
+                    format!(
+                        "revision {}: /Size equals the highest object number, one too small",
+                        k + 1
+                    ),
+                );
             }
             if let Some(p) = &prev {
                 for key in [&b"Root"[..], b"Info", b"Encrypt"] {
@@ -504,9 +608,69 @@ impl<'a> Doc<'a> {
         self.scan_index.get(&r).and_then(|v| v.last().copied())
     }
 
-    fn read_section(&self, r: &RevInfo) -> (Option<Section>, bool) {
+    /// Follow /Prev within this revision, keeping the newest entry and the outgoing /Prev.
+    fn merge_own_sections(
+        &mut self,
+        r: &mut RevInfo,
+        newest: &mut Section,
+        size: &mut SizeCheck,
+        hybrids: &mut HashMap<usize, Option<Section>>,
+    ) {
+        let mut seen = HashSet::new();
+        seen.insert(newest.offset);
+        while let Some(prev) = newest.trailer.int(b"Prev")
+            && let Ok(at) = usize::try_from(prev)
+            && (r.start..r.end).contains(&at)
+        {
+            if !seen.insert(at) || seen.len() > 64 {
+                self.warn(
+                    at as u64,
+                    "the /Prev chain of this revision cannot be followed".into(),
+                );
+                r.xref_consistent = false;
+                break;
+            }
+            let (older, consistent) = self.read_section(r, Some(at as u64), size, hybrids);
+            r.xref_consistent &= consistent;
+            let Some(older) = older else { break };
+            self.warn(
+                at as u64,
+                "additional xref section in this revision reached through /Prev".into(),
+            );
+            for (num, e) in older.entries {
+                if let std::collections::btree_map::Entry::Vacant(slot) = newest.entries.entry(num)
+                {
+                    slot.insert(e);
+                } else {
+                    self.warn(
+                        at as u64,
+                        format!(
+                            "object {num} is listed in multiple xref sections of this revision"
+                        ),
+                    );
+                    r.xref_consistent = false;
+                }
+            }
+            newest.trailer.0.retain(|(k, _)| k != b"Prev");
+            for key in [&b"Prev"[..], b"Root", b"Info", b"Encrypt"] {
+                if !newest.trailer.has(key)
+                    && let Some(v) = older.trailer.get(key)
+                {
+                    newest.trailer.0.push((key.to_vec(), v.clone()));
+                }
+            }
+        }
+    }
+
+    fn read_section(
+        &mut self,
+        r: &RevInfo,
+        startxref: Option<u64>,
+        size: &mut SizeCheck,
+        hybrids: &mut HashMap<usize, Option<Section>>,
+    ) -> (Option<Section>, bool) {
         let data = self.data;
-        let Some(sx) = r.startxref else {
+        let Some(sx) = startxref else {
             return (self.scan_section(r), false);
         };
         let Ok(sx) = usize::try_from(sx) else {
@@ -515,7 +679,7 @@ impl<'a> Doc<'a> {
         let mut consistent = true;
         let mut at = sx;
         let valid_here = word_at(data, sx, b"xref") || read_obj_header(data, sx).is_some();
-        if !valid_here || sx >= r.end {
+        if !valid_here || !(r.start..r.end).contains(&sx) {
             consistent = false;
             self.warn(
                 r.eof_pos as u64,
@@ -552,39 +716,50 @@ impl<'a> Doc<'a> {
             }
         }
         let sec = if word_at(data, at, b"xref") {
-            self.read_table(at, r)
+            self.read_table(at, r, &mut consistent, size)
         } else {
-            self.read_xref_stream(at, r)
+            self.read_xref_stream(at, r, &mut consistent, size)
         };
         let Some(mut sec) = sec else {
             self.warn(at as u64, "xref section could not be parsed".into());
             return (self.scan_section(r), false);
         };
+        if sec.kind == XrefKind::Stream && at == sx {
+            self.xref_streams.insert(at);
+        }
         // Hybrid: /XRefStm.
         if sec.kind == XrefKind::Table
             && let Some(xs) = sec.trailer.int(b"XRefStm")
         {
-            match usize::try_from(xs)
-                .ok()
-                .and_then(|xs| self.read_xref_stream(xs, r))
-            {
+            match usize::try_from(xs).ok().and_then(|xs| {
+                hybrids
+                    .entry(xs)
+                    .or_insert_with(|| self.read_xref_stream(xs, r, &mut consistent, size))
+                    .as_ref()
+            }) {
                 Some(st) => {
                     sec.kind = XrefKind::Hybrid;
-                    for (num, e) in st.entries {
-                        match sec.entries.get(&num) {
-                            None | Some(XEntry::Free) => {
-                                sec.entries.insert(num, e);
-                            }
-                            Some(old) if *old != e && e != XEntry::Free => {
-                                self.warn(
-                                    xs as u64,
-                                    format!(
-                                        "hybrid xref: object {} is listed differently in the table and in /XRefStm",
-                                        num
-                                    ),
-                                );
-                            }
-                            _ => {}
+                    if at == sx && (r.start..r.end).contains(&st.offset) {
+                        self.xref_streams.insert(st.offset);
+                    }
+                    for (&num, &e) in &st.entries {
+                        let old = sec.entries.get(&num).copied();
+                        // A free table slot can stand for a compressed object in the stream.
+                        if let Some(entry) = old
+                            && !matches!((entry, e), (XEntry::Free, XEntry::Compressed { .. }))
+                        {
+                            let message = if entry == e {
+                                format!("hybrid xref: object {num} is listed twice")
+                            } else {
+                                consistent = false;
+                                format!(
+                                    "hybrid xref: object {num} is listed differently in the table and in /XRefStm"
+                                )
+                            };
+                            self.warn(xs as u64, message);
+                        }
+                        if matches!(old, None | Some(XEntry::Free)) {
+                            sec.entries.insert(num, e);
                         }
                     }
                 }
@@ -669,10 +844,17 @@ impl<'a> Doc<'a> {
         })
     }
 
-    fn read_table(&self, at: usize, r: &RevInfo) -> Option<Section> {
+    fn read_table(
+        &self,
+        at: usize,
+        r: &RevInfo,
+        consistent: &mut bool,
+        size: &mut SizeCheck,
+    ) -> Option<Section> {
         let data = self.data;
         let mut lx = Lexer::new(data, at + 4);
         let mut entries = BTreeMap::new();
+        let mut highest = 0;
         loop {
             let save = lx.pos;
             match lx.next_tok() {
@@ -714,12 +896,22 @@ impl<'a> Doc<'a> {
                                 return None;
                             }
                         };
-                        entries.insert(num, e);
+                        if e != XEntry::Free {
+                            highest = highest.max(num);
+                        }
+                        if entries.insert(num, e).is_some() {
+                            *consistent = false;
+                            self.warn(
+                                p as u64,
+                                format!("object {num} is listed twice in one xref table"),
+                            );
+                        }
                     }
                 }
                 Some((_, Tok::Keyword(k))) if k == b"trailer" => {
                     let t = obj::Parser::new(data, lx.pos).object(0)?;
                     let Obj::Dict(t) = t else { return None };
+                    size.record(at, &t, highest);
                     return Some(Section {
                         offset: at,
                         kind: XrefKind::Table,
@@ -735,7 +927,13 @@ impl<'a> Doc<'a> {
         }
     }
 
-    fn read_xref_stream(&self, at: usize, r: &RevInfo) -> Option<Section> {
+    fn read_xref_stream(
+        &self,
+        at: usize,
+        r: &RevInfo,
+        consistent: &mut bool,
+        sizes: &mut SizeCheck,
+    ) -> Option<Section> {
         let io = self.parse_at(at)?;
         let st = io.obj.as_stream()?;
         let d = &st.dict;
@@ -782,6 +980,7 @@ impl<'a> Doc<'a> {
             return None;
         }
         let mut entries = BTreeMap::new();
+        let mut highest = 0;
         let mut rows = data.chunks_exact(rowlen);
         'outer: for pair in index.chunks(2) {
             let (Some(&start), Some(&count)) = (pair.first(), pair.get(1)) else {
@@ -817,12 +1016,29 @@ impl<'a> Doc<'a> {
                         stm: f2.min(u64::from(u32::MAX)) as u32,
                         idx: f3.min(u64::from(u32::MAX)) as u32,
                     },
-                    // Unknown types are treated as null references (spec 7.5.8.3).
-                    _ => continue,
+                    // A null reference also supersedes any earlier revision's entry (§7.5.8.3).
+                    _ => {
+                        *consistent = false;
+                        self.warn(
+                            at as u64,
+                            format!("xref stream at offset {at} lists object {num} with unknown type {t}"),
+                        );
+                        XEntry::Free
+                    }
                 };
-                entries.insert(num, e);
+                if e != XEntry::Free {
+                    highest = highest.max(num);
+                }
+                if entries.insert(num, e).is_some() {
+                    *consistent = false;
+                    self.warn(
+                        at as u64,
+                        format!("object {num} is listed twice in one xref stream"),
+                    );
+                }
             }
         }
+        sizes.record(at, d, highest);
         Some(Section {
             offset: at,
             kind: XrefKind::Stream,
@@ -911,6 +1127,108 @@ impl<'a> Doc<'a> {
         }
     }
 
+    /// Only a section stream with no document references serves purely as an index.
+    pub(crate) fn index_only(&self, rev: usize, target: Ref) -> bool {
+        let budget = self.index_objects_left.get();
+        if budget == 0 {
+            return false;
+        }
+        let set_left = |left| {
+            self.index_objects_left.set(left);
+            if left == 0 {
+                self.warn(
+                    0,
+                    "Index scan limit reached. Further index streams count as changed.".into(),
+                );
+            }
+        };
+        let Some((_, XEntry::InUse { offset, .. })) = self.entry(rev, target.0) else {
+            return false;
+        };
+        let Ok(at) = usize::try_from(offset) else {
+            return false;
+        };
+        let revision = &self.revs[rev - 1];
+        if !(revision.start..revision.end).contains(&at) || !self.xref_streams.contains(&at) {
+            return false;
+        }
+        // Inspect direct values in every live object, including compressed objects.
+        // Never follow reference chains here. An unreadable object leaves the use unknown.
+        // Some readers ignore the generation, so the number alone counts.
+        fn mentions(o: &Obj, target: u32) -> bool {
+            match o {
+                Obj::Array(a) => a.iter().any(|v| mentions(v, target)),
+                Obj::Ref(n, _) => *n == target,
+                _ => o
+                    .as_dict()
+                    .is_some_and(|d| d.0.iter().any(|(_, v)| mentions(v, target))),
+            }
+        }
+        if revision
+            .trailer
+            .0
+            .iter()
+            .any(|(_, v)| mentions(v, target.0))
+        {
+            return false;
+        }
+        // After the first full scan, look again only at what a later revision can change.
+        let known = self.index_uses.borrow_mut().remove(&target.0);
+        let (mut uses, work) = match known.filter(|u| u.rev <= rev) {
+            Some(mut u) => {
+                let mut work = std::mem::take(&mut u.scanned);
+                for section in self.revs[u.rev..rev]
+                    .iter()
+                    .filter_map(|r| r.section.as_ref())
+                {
+                    for num in section.entries.keys() {
+                        work.insert(*num);
+                        work.extend(u.packed.remove(num).unwrap_or_default());
+                    }
+                }
+                (u, work)
+            }
+            None => {
+                if self.by_num.len() > budget {
+                    set_left(0);
+                    return false;
+                }
+                (IndexUses::default(), self.by_num.keys().copied().collect())
+            }
+        };
+        let Some(left) = budget.checked_sub(work.len()) else {
+            set_left(0);
+            return false;
+        };
+        set_left(left);
+        uses.rev = rev;
+        for num in work {
+            uses.holders.remove(&num);
+            let Some(g) = self.gen_of(rev, num) else {
+                continue;
+            };
+            let Some((o, loc)) = self.resolve_loc(rev, (num, g)) else {
+                uses.holders.insert(num);
+                continue;
+            };
+            if mentions(&o, target.0) {
+                uses.holders.insert(num);
+            }
+            match (loc, self.entry(rev, num)) {
+                (Loc::InStream(_, stm), _) => uses.packed.entry(stm).or_default().push(num),
+                (Loc::File(at), Some((_, XEntry::InUse { offset, .. })))
+                    if (at as u64).checked_sub(offset).is_some_and(|ws| ws <= 4) => {}
+                // Found by scanning: a later copy can take its place without an entry.
+                _ => {
+                    uses.scanned.insert(num);
+                }
+            }
+        }
+        let unused = uses.holders.is_empty();
+        self.index_uses.borrow_mut().insert(target.0, uses);
+        unused
+    }
+
     /// Latest entry for `num` visible in revision `rev` (1-based).
     pub fn entry(&self, rev: usize, num: u32) -> Option<(usize, XEntry)> {
         let v = self.by_num.get(&num)?;
@@ -980,7 +1298,11 @@ impl<'a> Doc<'a> {
             };
             objects.push((num, parsed));
         }
-        Some(ObjStm { objects })
+        let mut first = HashMap::with_capacity(objects.len());
+        for (i, (num, _)) in objects.iter().enumerate() {
+            first.entry(*num).or_insert(i);
+        }
+        Some(ObjStm { objects, first })
     }
 
     /// Resolves `r` as seen by revision `rev`. Returns the object and its location.
@@ -991,30 +1313,14 @@ impl<'a> Doc<'a> {
                 if gen_ != r.1 {
                     return None;
                 }
-                let off = usize::try_from(offset).ok()?;
-                let mut o2 = off;
-                let mut skipped = 0;
-                while skipped < 4 && self.data.get(o2).is_some_and(|&b| obj::is_ws(b)) {
-                    o2 += 1;
-                    skipped += 1;
-                }
-                if let Some(io) = self.parse_at(o2)
-                    && io.num == r.0
-                    && io.gen_ == r.1
-                {
-                    return Some((io.obj.clone(), Loc::File(o2)));
-                }
-                self.scan_fallback(r, rev_end, offset)
+                let io = self.file_object(r, rev_end, offset)?;
+                Some((io.obj.clone(), Loc::File(io.start)))
             }
             Some((_, XEntry::Compressed { stm, idx })) => {
                 let os = self.objstm(rev, stm)?;
                 let found = match os.objects.get(idx as usize) {
                     Some((n, o)) if *n == r.0 => o.clone(),
-                    _ => os
-                        .objects
-                        .iter()
-                        .find(|(n, _)| *n == r.0)
-                        .and_then(|(_, o)| o.clone()),
+                    _ => os.first.get(&r.0).and_then(|&i| os.objects[i].1.clone()),
                 };
                 let offset = self.entry(rev, stm).and_then(|(_, e)| match e {
                     XEntry::InUse { offset, .. } => usize::try_from(offset).ok(),
@@ -1031,16 +1337,39 @@ impl<'a> Doc<'a> {
                     .take(k + 1)
                     .all(|rv| rv.section.as_ref().is_none_or(|s| s.kind == XrefKind::Scan))
                 {
-                    return self.scan_fallback(r, rev_end, 0);
+                    let io = self.scan_fallback(r, rev_end, 0)?;
+                    return Some((io.obj.clone(), Loc::File(io.start)));
                 }
                 None
             }
         }
     }
 
-    fn scan_fallback(&self, r: Ref, rev_end: usize, claimed: u64) -> Option<(Obj, Loc)> {
+    /// Resolve an in-use entry without copying the object.
+    pub(crate) fn file_object(
+        &self,
+        r: Ref,
+        rev_end: usize,
+        offset: u64,
+    ) -> Option<Rc<IndirectObj>> {
+        if let Ok(off) = usize::try_from(offset) {
+            let mut at = off;
+            while at - off < 4 && self.data.get(at).is_some_and(|&b| obj::is_ws(b)) {
+                at += 1;
+            }
+            if at < rev_end
+                && let Some(io) = self.parse_at(at)
+                && (io.num, io.gen_) == r
+            {
+                return Some(io);
+            }
+        }
+        self.scan_fallback(r, rev_end, offset)
+    }
+
+    fn scan_fallback(&self, r: Ref, rev_end: usize, claimed: u64) -> Option<Rc<IndirectObj>> {
         let offs = self.scan_index.get(&r)?;
-        let off = *offs.iter().rev().find(|&&o| o < rev_end)?;
+        let off = *offs[..offs.partition_point(|&o| o < rev_end)].last()?;
         let io = self.parse_at(off)?;
         if claimed != 0 {
             self.warn(
@@ -1051,7 +1380,7 @@ impl<'a> Doc<'a> {
                 ),
             );
         }
-        Some((io.obj.clone(), Loc::File(off)))
+        Some(io)
     }
 
     pub fn resolve(&self, rev: usize, r: Ref) -> Option<Obj> {

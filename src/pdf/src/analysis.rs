@@ -15,6 +15,8 @@ const IMAGE_PAGE_COVER: f64 = 0.5;
 const MIN_REVISION_GAP_SECS: i64 = 3600;
 const MAX_PAGE_FINDINGS: usize = 100;
 const CONTENT_OP_BUDGET: u64 = 50_000_000;
+// A long tail can put startxref beyond a reader's search window.
+const MAX_STARTXREF_DISTANCE: usize = 576;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{:02x}", x)).collect()
@@ -27,10 +29,18 @@ fn join<T: ToString>(v: &[T]) -> String {
         .join(", ")
 }
 
+fn structural(d: &Dict) -> bool {
+    d.type_is(b"XRef") || d.type_is(b"ObjStm")
+}
+
 /// Same object content (streams: same dictionary and same raw bytes).
 fn same_content(doc: &Doc, a: &Obj, b: &Obj) -> bool {
     match (a, b) {
         (Obj::Stream(x), Obj::Stream(y)) => {
+            if structural(&x.dict) || structural(&y.dict) {
+                return x.dict == y.dict
+                    && matches!((doc.raw_stream(x), doc.raw_stream(y)), (Some(a), Some(b)) if a == b);
+            }
             let dx: Vec<_> = x.dict.0.iter().filter(|(k, _)| k != b"Length").collect();
             let dy: Vec<_> = y.dict.0.iter().filter(|(k, _)| k != b"Length").collect();
             dx == dy && doc.raw_stream(x) == doc.raw_stream(y)
@@ -231,7 +241,7 @@ fn classify_obj(
     let Some(d) = new.as_dict() else {
         return Class::Deferred;
     };
-    if d.type_is(b"XRef") || d.type_is(b"ObjStm") {
+    if structural(d) {
         return Class::Neutral;
     }
     if d.type_is(b"Metadata") {
@@ -358,6 +368,38 @@ struct Delta {
     deleted: Vec<Ref>,
 }
 
+/// Replacements require readable objects with known stream bounds. Replaced metadata may have
+/// a repaired length: the fault was there before, and no reader draws it on a page.
+fn comparable_object(doc: &Doc, rev: usize, r: Ref, replaced: bool) -> Option<Obj> {
+    let (obj, loc) = doc.resolve_loc(rev, r)?;
+    if obj
+        .as_stream()
+        .is_some_and(|s| s.length_repaired && !(replaced && s.dict.type_is(b"Metadata")))
+        || matches!(&obj, Obj::Dict(d) if structural(d))
+    {
+        return None;
+    }
+    // The file cache resolves indirect lengths using the latest map. Check the
+    // length visible to this revision before accepting a structural stream.
+    if let Some(s) = obj.as_stream()
+        && structural(&s.dict)
+        && let Some(length) = s.dict.get(b"Length").and_then(Obj::as_ref)
+        && !matches!(doc.resolve(rev, length), Some(Obj::Int(n)) if u64::try_from(n) == Ok(s.data_len))
+    {
+        return None;
+    }
+    // A copy recovered by the scan must also match the listed location.
+    if let Loc::File(at) = loc
+        && let (_, XEntry::InUse { offset, .. }) = doc.entry(rev, r.0)?
+    {
+        let skipped = doc.data.get(usize::try_from(offset).ok()?..at)?;
+        if skipped.len() > 4 || !skipped.iter().all(|&b| crate::obj::is_ws(b)) {
+            return None;
+        }
+    }
+    Some(obj)
+}
+
 fn delta(doc: &Doc, rev: usize) -> Delta {
     let mut d = Delta {
         added: Vec::new(),
@@ -386,11 +428,22 @@ fn delta(doc: &Doc, rev: usize) -> Delta {
                 match prev_gen {
                     None => d.added.push((num, g)),
                     Some(pg) => {
-                        let old = doc.resolve(rev - 1, (num, pg));
-                        let new = doc.resolve(rev, (num, g));
+                        // A repeated entry can resolve to a later copy found by scanning.
+                        if let XEntry::InUse { offset, .. } = e
+                            && doc.entry(rev - 1, num).is_some_and(|(_, prev)| prev == e)
+                            && doc
+                                .file_object((num, pg), doc.revs[rev - 2].end, offset)
+                                .map(|o| o.start)
+                                == doc
+                                    .file_object((num, g), doc.revs[rev - 1].end, offset)
+                                    .map(|o| o.start)
+                        {
+                            continue;
+                        }
+                        let old = comparable_object(doc, rev - 1, (num, pg), true);
+                        let new = comparable_object(doc, rev, (num, g), false);
                         let same = match (&old, &new) {
                             (Some(a), Some(b)) => pg == g && same_content(doc, a, b),
-                            (None, None) => true,
                             _ => false,
                         };
                         if !same {
@@ -416,10 +469,31 @@ fn change_kinds(doc: &Doc, rev: usize, d: &Delta, pages: &[pages::Page]) -> Vec<
         .chain(d.changed.iter().map(|(r, pg)| (*r, Some((r.0, *pg)))))
         .collect();
     for (r, old_ref) in items {
-        let Some(new) = doc.resolve(rev, r) else {
+        let (old, new) = if let Some(prev) = old_ref {
+            let (Some(old), Some(new)) = (
+                comparable_object(doc, rev - 1, prev, true),
+                comparable_object(doc, rev, r, false),
+            ) else {
+                kinds.insert(Kind::Other);
+                continue;
+            };
+            if old.as_dict().is_some_and(structural) || new.as_dict().is_some_and(structural) {
+                let index_only = prev == r
+                    && old.as_stream().is_some_and(|s| s.dict.type_is(b"XRef"))
+                    && new.as_stream().is_some_and(|s| s.dict.type_is(b"XRef"))
+                    && doc.index_only(rev - 1, prev)
+                    && doc.index_only(rev, r);
+                if !index_only {
+                    kinds.insert(Kind::Other);
+                }
+                continue;
+            }
+            (Some(old), new)
+        } else if let Some(new) = doc.resolve(rev, r) {
+            (None, new)
+        } else {
             continue;
         };
-        let old = old_ref.and_then(|o| doc.resolve(rev - 1, o));
         match classify_obj(doc, rev, r, &new, old.as_ref(), &ctx, &mut ap_owner) {
             Class::Kind(k) => {
                 kinds.insert(k);
@@ -814,6 +888,7 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
 
     // ---------------------------------------------------------- signatures
     let sigs = sig::find_signatures(&doc);
+    let mut coverage = Vec::with_capacity(sigs.len());
     for s in &sigs {
         let field = s
             .field
@@ -825,8 +900,9 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
             .and_then(Obj::as_array)
             .unwrap_or(&[])
             .iter()
-            .filter_map(|o| o.as_int().and_then(|v| u64::try_from(v).ok()))
-            .collect();
+            .map(|o| o.as_int().and_then(|v| u64::try_from(v).ok()))
+            .collect::<Option<_>>()
+            .unwrap_or_default();
         let mut out = Signature {
             field: field.clone(),
             sub_filter: s
@@ -834,12 +910,18 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
                 .name(b"SubFilter")
                 .map(|x| String::from_utf8_lossy(x).into_owned()),
             byte_range: br.clone(),
-            docmdp: sig::docmdp_level(&doc, s),
             ..Signature::default()
         };
         let span = match s.loc {
-            Loc::File(off) => sig::contents_span(bytes, off),
-            Loc::InStream(..) => None,
+            Some(Loc::File(off)) => sig::contents_span(bytes, off, &s.dict),
+            Some(Loc::InStream(..)) => None,
+            None => (br.len() == 4)
+                .then(|| (br[1] as usize, br[2] as usize))
+                .filter(|&(a, b)| {
+                    bytes
+                        .get(a..b)
+                        .is_some_and(|gap| sig::gap_is_contents(gap, &s.dict))
+                }),
         };
         let ranges_ok = br.len() == 4 && br[0] == 0 && br[0] + br[1] <= br[2];
         let end = if ranges_ok {
@@ -851,12 +933,29 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
             out.revision = doc
                 .revs
                 .iter()
-                .position(|r| r.end as u64 == end || (r.eof_pos + 5) as u64 == end)
+                .position(|r| ((r.eof_pos + 5) as u64..=r.end as u64).contains(&end))
                 .map(|i| i + 1);
         }
-        out.covers_revision = ranges_ok
-            && out.revision.is_some()
-            && span.is_some_and(|(a, b)| a as u64 == br[1] && b as u64 == br[2]);
+        let gap_ok = ranges_ok && span.is_some_and(|(a, b)| a as u64 == br[1] && b as u64 == br[2]);
+        let end_ok = end.zip(out.revision).is_some_and(|(end, rev)| {
+            // Later revisions are assessed separately. Include all trailing bytes for the final one.
+            let limit = if rev == n {
+                bytes.len()
+            } else {
+                doc.revs[rev - 1].end
+            };
+            bytes[end as usize..limit]
+                .iter()
+                .all(|&b| crate::obj::is_ws(b))
+        });
+        out.covers_revision = gap_ok && end_ok;
+        // A field value with no signature data proves nothing and fails nothing.
+        let blank = !sig::has_signature_data(&s.dict);
+        let mut unchecked = if blank {
+            "no_signature_data"
+        } else {
+            "unsupported_format"
+        };
         let parts: Option<Vec<&[u8]>> = if ranges_ok && end.is_some_and(|e| e <= bytes.len() as u64)
         {
             Some(vec![
@@ -878,21 +977,25 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
             out.signature_ok = c.signature_ok;
             out.signer_subject = c.signer_subject;
             out.signing_time = c.signing_time;
+            unchecked = c.unchecked.unwrap_or("unreadable_cms");
             if let Some(n) = c.note {
                 doc.warn(0, format!("signature {}: {}", field, n));
             }
-        } else if supported && parts.is_none() {
+        } else if supported && parts.is_none() && !blank {
             // ByteRange outside the file: the digest cannot match.
             out.digest_ok = Some(false);
         }
+        coverage.push((gap_ok || blank, end_ok || blank, unchecked));
         if out.signing_time.is_none()
             && let Some(Obj::Str(m)) = s.dict.get(b"M")
         {
             out.signing_time = meta::parse_pdf_date(&text_string(m)).utc;
         }
         let base = out.revision.unwrap_or(s.first_rev);
+        out.docmdp = sig::docmdp_level(&doc, s, base);
         out.later_revisions = ((base + 1)..=n).collect();
-        if let Some(rv) = out.revision
+        if out.covers_revision
+            && let Some(rv) = out.revision
             && let Some(r) = rep.revisions.get_mut(rv - 1)
         {
             r.signed_by.push(field.clone());
@@ -1279,15 +1382,18 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
     }
     if let Some(last) = doc.revs.last() {
         let tail = bytes.get(last.end..).unwrap_or(&[]);
-        if tail.iter().any(|&b| !crate::obj::is_ws(b)) {
+        let distance = bytes.len() - last.startxref_pos.unwrap_or(last.eof_pos);
+        let has_data = tail.iter().any(|&b| !crate::obj::is_ws(b));
+        if has_data || distance > MAX_STARTXREF_DISTANCE {
+            let count = if has_data { tail.len() } else { distance };
             f.push(
                 PdfFinding::new("DATA_AFTER_FINAL_EOF", Severity::Medium)
-                    .with("bytes", tail.len().to_string()),
+                    .with("bytes", count.to_string()),
             );
         }
     }
     // Signatures.
-    for (s, found) in rep.signatures.iter().zip(sigs.iter()) {
+    for (s, (gap_ok, end_ok, unchecked)) in rep.signatures.iter().zip(coverage) {
         let signer = s.signer_subject.clone().unwrap_or_else(|| "unknown".into());
         let mut reasons = Vec::new();
         if s.digest_ok == Some(false) {
@@ -1296,9 +1402,10 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
         if s.signature_ok == Some(false) {
             reasons.push("signature_invalid");
         }
-        if s.revision.is_none() {
+        if !end_ok {
             reasons.push("byterange_not_at_revision_end");
-        } else if !s.covers_revision {
+        }
+        if s.revision.is_some() && !gap_ok {
             reasons.push("byterange_gap_not_contents");
         }
         if !reasons.is_empty() {
@@ -1306,6 +1413,12 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
                 PdfFinding::new("SIGNATURE_INTEGRITY_FAILED", Severity::High)
                     .with("field", s.field.clone())
                     .with("reason", reasons.join(", ")),
+            );
+        } else if s.signature_ok.is_none() {
+            f.push(
+                PdfFinding::new("SIGNATURE_NOT_CHECKED", Severity::Medium)
+                    .with("field", s.field.clone())
+                    .with("reason", unchecked),
             );
         }
         f.push(
@@ -1362,7 +1475,6 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
                 );
             }
         }
-        let _ = found;
     }
     // Active content and attachments.
     if !signals.js.is_empty() {

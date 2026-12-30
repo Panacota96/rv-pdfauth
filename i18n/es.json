@@ -291,7 +291,7 @@
     },
     "XREF_OFFSETS_INCONSISTENT": {
       "title": "Referencias cruzadas incoherentes",
-      "shows": "En la(s) revisión(es) %{revisions}, los datos de referencias cruzadas no apuntan a los objetos que enumeran, o startxref apunta a un lugar equivocado. Los objetos se localizaron recorriendo el archivo y cada caso figura en las advertencias.",
+      "shows": "En la(s) revisión(es) %{revisions}, los datos de referencias cruzadas son incoherentes: entradas que no apuntan a sus objetos, están repetidas, se contradicen o son de un tipo desconocido, un /Size demasiado pequeño, o un startxref erróneo o repetido. Los lectores pueden mostrar entonces contenidos distintos. Las advertencias enumeran cada caso.",
       "does_not_prove": "Programas defectuosos y transferencias dañadas también generan desplazamientos erróneos; indica que el archivo no fue escrito limpiamente por una herramienta estándar, no que haya sido manipulado."
     },
     "HYBRID_XREF": {
@@ -300,9 +300,9 @@
       "does_not_prove": "Algunos programas de uso común generan archivos híbridos por compatibilidad; el análisis compara ambas vistas y reporta las diferencias en las advertencias."
     },
     "DATA_AFTER_FINAL_EOF": {
-      "title": "Datos después del final del archivo",
-      "shows": "Hay %{bytes} bytes después del último marcador %%EOF. Los lectores de PDF los ignoran, por lo que no se muestran.",
-      "does_not_prove": "Algunas herramientas de transferencia y algunos programas añaden relleno o datos de registro; no demuestra que esos bytes sean contenido oculto, pero deben examinarse por separado."
+      "title": "Datos al final del archivo",
+      "shows": "Examine los últimos %{bytes} bytes. Un byte después de la última línea %%EOF no es un carácter de espacio en blanco de PDF o el último startxref está a más de 576 bytes del final del archivo. Los lectores pueden reconstruir el índice y mostrar un contenido distinto. Compare el archivo en más de un lector.",
+      "does_not_prove": "Estos bytes no demuestran que haya contenido oculto. Algunos programas añaden relleno o datos de registro."
     },
     "CONTENT_CHANGED_AFTER_SIGNATURE": {
       "title": "Contenido modificado después de la firma",
@@ -313,6 +313,11 @@
       "title": "Falló la verificación de integridad de la firma",
       "shows": "La firma %{field} no superó una verificación de integridad (%{reason}). digest_mismatch: los bytes firmados ya no coinciden con el resumen guardado en la firma; signature_invalid: el valor de la firma no se verifica con la clave pública del firmante; byterange_*: el rango de bytes firmado no cubre exactamente una revisión menos la propia firma.",
       "does_not_prove": "Muestra que la firma no protege los bytes en su estado actual; no indica quién los alteró, y una transferencia dañada también puede causarlo."
+    },
+    "SIGNATURE_NOT_CHECKED": {
+      "title": "Firma digital sin comprobar",
+      "shows": "El archivo contiene la firma %{field}, pero esta herramienta no pudo comprobar su valor criptográfico: %{reason}. El archivo podría haber cambiado después de la firma sin que esta herramienta lo detecte. Compruebe la firma con otro validador.",
+      "does_not_prove": "Muchas firmas válidas usan formatos o algoritmos que esta herramienta no admite. Esto no indica que la firma sea inválida ni que el archivo haya sido alterado."
     },
     "SIGNATURE_PRESENT_TRUST_NOT_VERIFIED": {
       "title": "Firma digital presente (confianza no verificada)",

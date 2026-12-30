@@ -649,7 +649,7 @@ end of revision 2 = 10313 + 662 = 10975 → the signature covers revision 2 exac
 flowchart TB
     S["signature dictionary<br/>/ByteRange + /Contents string"] --> R{"4 values, a = 0,<br/>a+b ≤ c?"}
     R -->|no| F1["byterange_not_at_revision_end"]
-    R -->|yes| E{"c + d reaches the revision end<br/>apart from at most one line ending?"}
+    R -->|yes| E{"c + d reaches the revision end<br/>apart from PDF whitespace?"}
     E -->|no| F1
     E -->|yes| G{"gap = one hexadecimal /Contents<br/>with one DER or BER value for the SubFilter<br/>and only zero padding?"}
     G -->|no| F2["byterange_gap_not_contents"]
@@ -665,8 +665,8 @@ flowchart TB
   feed, CR and space) may separate digits. The decoded bytes must contain one complete DER or BER value followed
   only by optional zero padding. For `adbe.pkcs7.detached`, `ETSI.CAdES.detached`, `adbe.pkcs7.sha1` and
   `ETSI.RFC3161`, the value must be a CMS SignedData envelope.
-- The signed range must reach the revision boundary, allowing at most one
-  unsigned LF, CR or CRLF. For the final revision this check includes all bytes to the end of the file.
+- Only PDF whitespace may follow the signed range up to the revision boundary.
+  For the final revision this check includes all bytes to the end of the file.
   Only signatures with `covers_revision` set appear in the revision's `signed_by` list.
 - Any of `F1`–`F4` → `SIGNATURE_INTEGRITY_FAILED` (high) with the reasons.
 - When none of them fails, a signature value that could not be checked gives `SIGNATURE_NOT_CHECKED` (medium) with

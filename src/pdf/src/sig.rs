@@ -609,13 +609,16 @@ impl Eq for SignatureData<'_> {}
 
 impl std::hash::Hash for SignatureData<'_> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        // Compare the full objects even when the range or contents are malformed.
+        let tag = |o: &Obj| (std::mem::discriminant(o), o.as_int());
         if let Some(range) = self.range.and_then(Obj::as_array) {
             for n in range {
                 n.as_int().hash(state);
             }
+        } else {
+            self.range.map(tag).hash(state);
         }
         self.contents.hash(state);
+        self.other_contents.map(tag).hash(state);
     }
 }
 
@@ -629,12 +632,13 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
     let hashes = RandomState::new();
     let mut direct_positions: HashMap<(FieldKey, u64), Vec<usize>> = HashMap::new();
     for rev in 1..=doc.revs.len() {
-        for f in sig_fields(doc, rev) {
+        let mut values = HashMap::new();
+        for f in collect_fields(doc, rev, &mut values) {
             let key = (f.owner, f.name);
             match f.value {
                 SigValue::Object(v) => {
-                    if let Some((_, loc)) = doc.resolve_loc(rev, v) {
-                        versions.insert((v, loc));
+                    if let Some(Some(value)) = values.get(&v) {
+                        versions.insert((v, value.loc));
                     }
                     fields.insert(v, key);
                 }
@@ -756,6 +760,19 @@ pub struct SigField {
 
 /// Signature fields with a value in revision `rev`.
 pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
+    collect_fields(doc, rev, &mut HashMap::new())
+}
+
+struct ValueLocation {
+    next: Option<Ref>,
+    loc: Loc,
+}
+
+fn collect_fields(
+    doc: &Doc,
+    rev: usize,
+    values: &mut HashMap<Ref, Option<ValueLocation>>,
+) -> Vec<SigField> {
     // Some readers ignore the generation, so follow each reference to the live object.
     let live = |o: &Obj| match o {
         Obj::Ref(n, g) => Obj::Ref(*n, doc.gen_of(rev, *n).unwrap_or(*g)),
@@ -819,10 +836,18 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
             for _ in 0..8 {
                 let Some(r) = v.as_ref() else { break };
                 at = Some(r);
-                match doc.resolve(rev, r) {
-                    Some(next @ Obj::Ref(..)) => v = live(&next),
-                    _ => break,
-                }
+                // Keep only the next reference and location for shared values.
+                let value = values.entry(r).or_insert_with(|| {
+                    let (obj, loc) = doc.resolve_loc(rev, r)?;
+                    Some(ValueLocation {
+                        next: obj.as_ref(),
+                        loc,
+                    })
+                });
+                let Some((n, g)) = value.as_ref().and_then(|v| v.next) else {
+                    break;
+                };
+                v = live(&Obj::Ref(n, g));
             }
             let value = match (at, v) {
                 (Some(r), _) => Some(SigValue::Object(r)),
@@ -890,6 +915,25 @@ pub fn docmdp_level(doc: &Doc, signature: &SigFound, rev: usize) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signature_data_hash_includes_other_values() {
+        let hashes = RandomState::new();
+        let hash = |range, contents| {
+            let d = Dict(vec![
+                (b"ByteRange".to_vec(), range),
+                (b"Contents".to_vec(), contents),
+            ]);
+            hashes.hash_one(SignatureData::new(&d))
+        };
+        let first = hash(Obj::Int(1), Obj::Int(2));
+        assert_ne!(first, hash(Obj::Int(3), Obj::Int(2)));
+        assert_ne!(first, hash(Obj::Int(1), Obj::Int(3)));
+        assert_eq!(
+            hash(Obj::Real(-0.0), Obj::Real(0.0)),
+            hash(Obj::Real(0.0), Obj::Real(-0.0))
+        );
+    }
 
     #[test]
     fn a_single_certificate_must_match_the_signer_identifier() {
@@ -963,14 +1007,30 @@ mod tests {
         assert_eq!((c.digest_ok, c.signature_ok), (None, None));
         assert_eq!(c.unchecked, Some("several_signers"));
 
-        // Another serial number in the signer identifier.
-        let other = with_signers(cms, |si| {
+        let edited = |si: &[u8], index: usize| {
             let info = tlv(si).unwrap().0;
             let fields = children(info.content);
             let mut all: Vec<Vec<u8>> = fields.iter().map(|t| t.raw.to_vec()).collect();
-            *all[1].last_mut().unwrap() ^= 1;
+            match index {
+                // A different algorithm identifier.
+                2 | 4 => all[index] = der(0x30, &der(0x06, &[0x2a, 3])),
+                _ => *all[index].last_mut().unwrap() ^= 1,
+            }
             der(0x30, &all.concat())
-        });
+        };
+        let pair = with_signers(cms, |si| [si, &edited(si, 5)].concat());
+        assert_eq!(check_cms(&pair, &good).signature_ok, Some(false));
+
+        for (index, reason) in [
+            (2, "unsupported_digest"),
+            (4, "unsupported_signature_algorithm"),
+        ] {
+            let changed = with_signers(cms, |si| edited(si, index));
+            assert_eq!(check_cms(&changed, &good).unchecked, Some(reason));
+        }
+
+        // Another serial number in the signer identifier.
+        let other = with_signers(cms, |si| edited(si, 1));
         let c = check_cms(&other, &good);
         assert_eq!(
             (c.signature_ok, c.unchecked),

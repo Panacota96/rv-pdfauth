@@ -426,8 +426,14 @@ fn delta(doc: &Doc, rev: usize) -> Delta {
                 match prev_gen {
                     None => d.added.push((num, g)),
                     Some(pg) => {
-                        if matches!(e, XEntry::InUse { .. })
+                        // A repeated entry can resolve to a later copy found by scanning.
+                        if let XEntry::InUse { offset, .. } = e
                             && doc.entry(rev - 1, num).is_some_and(|(_, prev)| prev == e)
+                            && let Some(old) =
+                                doc.file_object((num, pg), doc.revs[rev - 2].end, offset)
+                            && doc
+                                .file_object((num, g), doc.revs[rev - 1].end, offset)
+                                .is_some_and(|new| old.start == new.start)
                         {
                             continue;
                         }
@@ -935,7 +941,9 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
             } else {
                 doc.revs[rev - 1].end
             };
-            matches!(&bytes[end as usize..limit], b"" | b"\n" | b"\r" | b"\r\n")
+            bytes[end as usize..limit]
+                .iter()
+                .all(|&b| crate::obj::is_ws(b))
         });
         out.covers_revision = gap_ok && end_ok;
         // A field value with no signature data proves nothing and fails nothing.

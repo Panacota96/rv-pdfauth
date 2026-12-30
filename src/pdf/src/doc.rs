@@ -1120,6 +1120,15 @@ impl<'a> Doc<'a> {
         if budget == 0 {
             return false;
         }
+        let set_left = |left| {
+            self.index_objects_left.set(left);
+            if left == 0 {
+                self.warn(
+                    0,
+                    "Index scan limit reached. Further index streams count as changed.".into(),
+                );
+            }
+        };
         let Some((_, XEntry::InUse { offset, .. })) = self.entry(rev, target.0) else {
             return false;
         };
@@ -1168,17 +1177,17 @@ impl<'a> Doc<'a> {
             }
             None => {
                 if self.by_num.len() > budget {
-                    self.index_objects_left.set(0);
+                    set_left(0);
                     return false;
                 }
                 (IndexUses::default(), self.by_num.keys().copied().collect())
             }
         };
         let Some(left) = budget.checked_sub(work.len()) else {
-            self.index_objects_left.set(0);
+            set_left(0);
             return false;
         };
-        self.index_objects_left.set(left);
+        set_left(left);
         uses.rev = rev;
         for num in work {
             uses.holders.remove(&num);
@@ -1195,7 +1204,7 @@ impl<'a> Doc<'a> {
             match (loc, self.entry(rev, num)) {
                 (Loc::InStream(_, stm), _) => uses.packed.entry(stm).or_default().push(num),
                 (Loc::File(at), Some((_, XEntry::InUse { offset, .. })))
-                    if (0..=4).any(|ws| offset + ws == at as u64) => {}
+                    if (at as u64).checked_sub(offset).is_some_and(|ws| ws <= 4) => {}
                 // Found by scanning: a later copy can take its place without an entry.
                 _ => {
                     uses.scanned.insert(num);
@@ -1291,20 +1300,8 @@ impl<'a> Doc<'a> {
                 if gen_ != r.1 {
                     return None;
                 }
-                let off = usize::try_from(offset).ok()?;
-                let mut o2 = off;
-                let mut skipped = 0;
-                while skipped < 4 && self.data.get(o2).is_some_and(|&b| obj::is_ws(b)) {
-                    o2 += 1;
-                    skipped += 1;
-                }
-                if let Some(io) = self.parse_at(o2)
-                    && io.num == r.0
-                    && io.gen_ == r.1
-                {
-                    return Some((io.obj.clone(), Loc::File(o2)));
-                }
-                self.scan_fallback(r, rev_end, offset)
+                let io = self.file_object(r, rev_end, offset)?;
+                Some((io.obj.clone(), Loc::File(io.start)))
             }
             Some((_, XEntry::Compressed { stm, idx })) => {
                 let os = self.objstm(rev, stm)?;
@@ -1327,16 +1324,39 @@ impl<'a> Doc<'a> {
                     .take(k + 1)
                     .all(|rv| rv.section.as_ref().is_none_or(|s| s.kind == XrefKind::Scan))
                 {
-                    return self.scan_fallback(r, rev_end, 0);
+                    let io = self.scan_fallback(r, rev_end, 0)?;
+                    return Some((io.obj.clone(), Loc::File(io.start)));
                 }
                 None
             }
         }
     }
 
-    fn scan_fallback(&self, r: Ref, rev_end: usize, claimed: u64) -> Option<(Obj, Loc)> {
+    /// Resolve an in-use entry without copying the object.
+    pub(crate) fn file_object(
+        &self,
+        r: Ref,
+        rev_end: usize,
+        offset: u64,
+    ) -> Option<Rc<IndirectObj>> {
+        if let Ok(off) = usize::try_from(offset) {
+            let mut at = off;
+            while at - off < 4 && self.data.get(at).is_some_and(|&b| obj::is_ws(b)) {
+                at += 1;
+            }
+            if at < rev_end
+                && let Some(io) = self.parse_at(at)
+                && (io.num, io.gen_) == r
+            {
+                return Some(io);
+            }
+        }
+        self.scan_fallback(r, rev_end, offset)
+    }
+
+    fn scan_fallback(&self, r: Ref, rev_end: usize, claimed: u64) -> Option<Rc<IndirectObj>> {
         let offs = self.scan_index.get(&r)?;
-        let off = *offs.iter().rev().find(|&&o| o < rev_end)?;
+        let off = *offs[..offs.partition_point(|&o| o < rev_end)].last()?;
         let io = self.parse_at(off)?;
         if claimed != 0 {
             self.warn(
@@ -1347,7 +1367,7 @@ impl<'a> Doc<'a> {
                 ),
             );
         }
-        Some((io.obj.clone(), Loc::File(off)))
+        Some(io)
     }
 
     pub fn resolve(&self, rev: usize, r: Ref) -> Option<Obj> {

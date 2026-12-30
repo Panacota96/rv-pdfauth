@@ -298,6 +298,70 @@ fn trailer_size_excludes_freed_objects() {
 }
 
 #[test]
+fn repeated_entries_use_the_location_in_each_revision() {
+    let mut b = simple("q", INFO_RL);
+    let later = b.buf.len();
+    b.stream(4, "", b"Q")
+        .obj(6, "<< /Title (Second) >>")
+        .revision("/Root 1 0 R /Info 6 0 R");
+
+    let entries = |num| {
+        let header = format!("\n{num} 1\n");
+        let starts: Vec<_> = b
+            .buf
+            .windows(header.len())
+            .enumerate()
+            .filter(|(_, w)| *w == header.as_bytes())
+            .map(|(i, _)| i + header.len())
+            .collect();
+        assert_eq!(starts.len(), 2);
+        [starts[0], starts[1]]
+    };
+    let page = entries(4);
+    let info = entries(6);
+    let mut bytes = b.bytes();
+    for at in [page, info] {
+        for pos in at {
+            bytes[pos..pos + 10].copy_from_slice(b"0000000001");
+        }
+    }
+    let r = analyze(&bytes, &PdfOptions::default());
+    assert_eq!(r.revisions[1].objects_changed, ["4 0", "6 0"]);
+    assert_eq!(r.revisions[1].pages_changed, [1]);
+
+    // Both entries point into the second revision.
+    let mut bytes = b.bytes();
+    bytes[page[0]..page[0] + 10].copy_from_slice(format!("{later:010}").as_bytes());
+    let r = analyze(&bytes, &PdfOptions::default());
+    assert!(!r.revisions[0].xref_consistent);
+    assert_eq!(r.revisions[1].objects_changed, ["4 0", "6 0"]);
+    assert_eq!(r.revisions[1].pages_changed, [1]);
+
+    // Both tables point to the first copies.
+    for [first, second] in [page, info] {
+        b.buf.copy_within(first..first + 10, second);
+    }
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert!(r.revisions[1].objects_changed.is_empty());
+    assert!(r.revisions[1].pages_changed.is_empty());
+}
+
+#[test]
+fn newer_section_wins_for_a_repeated_object() {
+    let mut b = simple("q", INFO_RL);
+    b.stream(4, "", b"q").revision("");
+    let footer = b.buf.windows(9).rposition(|w| w == b"startxref").unwrap();
+    b.buf.truncate(footer);
+    b.stream(4, "", b"Q").revision("/Root 1 0 R /Info 6 0 R");
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.revisions.len(), 2);
+    let rev = &r.revisions[1];
+    assert!(!rev.xref_consistent);
+    assert_eq!(rev.objects_changed, ["4 0"]);
+    assert_eq!(rev.pages_changed, [1]);
+}
+
+#[test]
 fn revision_includes_all_its_linked_sections() {
     let mut b = simple("q", INFO_RL);
     b.stream(4, "", b"Q").revision("");
@@ -986,6 +1050,47 @@ fn a_length_that_was_already_wrong_matters_only_for_page_content() {
 }
 
 #[test]
+fn duplicate_contents_does_not_match_the_gap() {
+    let mut b = simple("q", INFO_RL);
+    append_signed_value(
+        &mut b,
+        7,
+        "<< /Type /Sig /Contents <> /ByteRange [0 ",
+        CMS,
+        " >>",
+    );
+    let r = analyze(&b.buf, &PdfOptions::default());
+    let failure = r
+        .findings
+        .iter()
+        .find(|f| f.code == "SIGNATURE_INTEGRITY_FAILED")
+        .unwrap();
+    assert_eq!(failure.params["reason"], "byterange_gap_not_contents");
+}
+
+#[test]
+fn unchecked_signature_reasons() {
+    for (filter, hex, reason) in [
+        ("Custom", CMS, "unsupported_format"),
+        (
+            "adbe.pkcs7.detached",
+            "300d06092a864886f70d010702a000",
+            "unreadable_cms",
+        ),
+    ] {
+        let mut b = simple("q", INFO_RL);
+        append_signature(&mut b, 7, filter, hex);
+        let r = analyze(&b.buf, &PdfOptions::default());
+        let notice = r
+            .findings
+            .iter()
+            .find(|f| f.code == "SIGNATURE_NOT_CHECKED")
+            .unwrap();
+        assert_eq!(notice.params["reason"], reason);
+    }
+}
+
+#[test]
 fn coverage_requires_one_value_for_the_subfilter() {
     for filter in ["adbe.x509.rsa_sha1", "Custom"] {
         check_gap(filter, "0402aabb0000", true);
@@ -1159,7 +1264,15 @@ fn index_reference_scans_share_a_file_limit() {
         );
     }
     // Beyond the limit the use is unknown, which counts as a change.
-    let r = successive_index_revisions(2, 400_000);
+    let r = successive_index_revisions(3, 400_000);
+    assert_eq!(
+        r.warnings
+            .iter()
+            .filter(|w| w.message
+                == "Index scan limit reached. Further index streams count as changed.")
+            .count(),
+        1
+    );
     assert_eq!(r.revisions[3].change_kind, ["other"]);
     assert!(
         r.findings
@@ -1323,10 +1436,19 @@ fn docmdp_uses_the_catalog_at_signing() {
 }
 
 #[test]
-fn coverage_allows_only_one_line_ending_after_the_signed_eof() {
+fn coverage_allows_pdf_whitespace_after_the_signed_eof() {
     let mut b = signature_revision(false);
     b.buf.pop();
-    b.raw(b" \t\n");
+    for tail in [b"\n\n".as_slice(), b"\0\0\0", b" \t\n\x0c\r\0 "] {
+        let r = analyze(&[b.buf.as_slice(), tail].concat(), &PdfOptions::default());
+        assert!(r.signatures[0].covers_revision);
+        assert!(
+            !r.findings
+                .iter()
+                .any(|f| f.code == "SIGNATURE_INTEGRITY_FAILED")
+        );
+    }
+    b.raw(b"\n\0\x0b ");
     let r = analyze(&b.buf, &PdfOptions::default());
     assert!(!r.signatures[0].covers_revision);
     assert!(
@@ -1366,10 +1488,11 @@ fn coverage_requires_hex_cms_zero_padding_and_a_signed_end() {
     literal[a] = b'(';
     literal[b - 1] = b')';
     check(&literal, "byterange_gap_not_contents");
-    for tail in [b"\n\n".as_slice(), b" ", b"\r\nx"] {
-        check(&[signed, tail].concat(), "byterange_not_at_revision_end");
-    }
-    for tail in [b"\r".as_slice(), b"\n", b"\r\n"] {
+    check(
+        &[signed, b"\r\nx"].concat(),
+        "byterange_not_at_revision_end",
+    );
+    for tail in [b"\r".as_slice(), b"\n", b"\r\n", b"\n\n", b" ", b"\0\0"] {
         let r = analyze(&[signed, tail].concat(), &PdfOptions::default());
         assert!(r.signatures[0].covers_revision);
     }

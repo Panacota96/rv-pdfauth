@@ -981,7 +981,7 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
             out.signing_time = meta::parse_pdf_date(&text_string(m)).utc;
         }
         let base = out.revision.unwrap_or(s.first_rev);
-        out.docmdp = sig::docmdp_level(&doc, s.obj, base);
+        out.docmdp = sig::docmdp_level(&doc, s, base);
         out.later_revisions = ((base + 1)..=n).collect();
         if out.covers_revision
             && let Some(rv) = out.revision

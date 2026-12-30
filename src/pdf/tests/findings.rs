@@ -578,13 +578,20 @@ fn signature_revision(certified: bool) -> Builder {
 
 fn append_signature(b: &mut Builder, num: u32, filter: &str, hex: &str) {
     let prefix = format!("<< /Type /Sig /SubFilter /{filter} /ByteRange [0 ");
+    append_signed_value(b, num, &prefix, hex, " >>");
+}
+
+fn append_signed_value(b: &mut Builder, num: u32, prefix: &str, hex: &str, suffix: &str) {
     let pos = b.buf.len() + format!("{num} 0 obj\n").len() + prefix.len();
     let gap = format!("<{hex}>");
     let placeholder = "0000 0000 0000";
     let a = pos + placeholder.len() + "] /Contents ".len();
     let c = a + gap.len();
-    b.obj(num, &format!("{prefix}{placeholder}] /Contents {gap} >>"))
-        .revision("/Root 1 0 R");
+    b.obj(
+        num,
+        &format!("{prefix}{placeholder}] /Contents {gap}{suffix}"),
+    )
+    .revision("/Root 1 0 R");
     // End the signed range immediately after %%EOF, before the writer's LF.
     let range = format!("{a:04} {c:04} {:04}", b.buf.len() - c - 1);
     b.buf[pos..pos + placeholder.len()].copy_from_slice(range.as_bytes());
@@ -809,6 +816,31 @@ fn two_inline_signature_fields_can_have_the_same_name() {
 }
 
 #[test]
+fn a_large_direct_signature_keeps_its_first_position() {
+    let mut b = simple("q", INFO_RL);
+    let hex = "ab".repeat(64 * 1024);
+    b.obj(
+        1,
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] >> >>",
+    )
+    .obj(
+        8,
+        &format!("<< /FT /Sig /T (s) /V << /Contents <{hex}> >> >>"),
+    )
+    .revision("/Root 1 0 R");
+    for i in 0..32 {
+        b.obj(9, &i.to_string()).revision("/Root 1 0 R");
+    }
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 1);
+    assert_eq!(r.signatures[0].field, "s");
+    assert_eq!(
+        r.signatures[0].later_revisions,
+        (3..=34).collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn an_unchanged_signature_keeps_its_first_position() {
     let mut b = simple("q", INFO_RL);
     let start = b.buf.len();
@@ -824,6 +856,30 @@ fn an_unchanged_signature_keeps_its_first_position() {
     assert_eq!(r.signatures.len(), 1);
     assert_eq!(r.signatures[0].revision, Some(2));
     assert!(r.signatures[0].covers_revision);
+}
+
+#[test]
+fn a_signature_rewritten_without_padding_keeps_its_coverage() {
+    let mut b = simple("q", INFO_RL);
+    let start = b.buf.len();
+    let padded = format!("{CMS}000000");
+    append_signature(&mut b, 7, "adbe.pkcs7.detached", &padded);
+    let body = std::str::from_utf8(&b.buf[start..])
+        .unwrap()
+        .lines()
+        .nth(1)
+        .unwrap()
+        .replace(&padded, CMS);
+    b.obj(7, &body).revision("/Root 1 0 R");
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 1);
+    assert_eq!(r.signatures[0].revision, Some(2));
+    assert!(r.signatures[0].covers_revision);
+    assert!(
+        !r.findings
+            .iter()
+            .any(|f| f.code == "SIGNATURE_INTEGRITY_FAILED")
+    );
 }
 
 #[test]
@@ -1234,6 +1290,23 @@ fn replacements_require_readable_objects_and_usable_stream_lengths() {
                 .any(|f| f.code == "CONTENT_CHANGED_AFTER_SIGNATURE")
         );
     }
+}
+
+#[test]
+fn an_inline_signature_uses_the_docmdp_level_at_signing() {
+    let mut b = simple("q", INFO_RL);
+    b.obj(7, "<< /P 1 >>");
+    let prefix = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [
+        << /FT /Sig /T (s) /V << /Type /Sig /SubFilter /adbe.pkcs7.detached
+        /Reference [<< /TransformMethod /DocMDP /TransformParams 7 0 R >>]
+        /ByteRange [0 ";
+    append_signed_value(&mut b, 1, prefix, CMS, " >> >>] >> >>");
+    b.obj(7, "<< /P 3 >>").revision("/Root 1 0 R");
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.signatures.len(), 1);
+    assert_eq!(r.signatures[0].revision, Some(2));
+    assert!(r.signatures[0].covers_revision);
+    assert_eq!(r.signatures[0].docmdp, Some(1));
 }
 
 #[test]

@@ -11,6 +11,7 @@ use crate::obj::{Dict, Lexer, Obj, Ref, Tok, is_ws, text_string};
 use der::Decode;
 use sha2_legacy::Digest;
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
 use std::rc::Rc;
 
 const OID_SIGNED_DATA: &[u8] = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02];
@@ -581,7 +582,26 @@ fn is_filled(d: &Dict) -> bool {
 #[derive(PartialEq)]
 struct SignatureData<'a> {
     range: Option<&'a Obj>,
-    contents: Option<&'a Obj>,
+    contents: Option<&'a [u8]>,
+    other_contents: Option<&'a Obj>,
+}
+
+impl<'a> SignatureData<'a> {
+    fn new(d: &'a Dict) -> Self {
+        // A later writer may drop the zero padding.
+        let (contents, other_contents) = match d.get(b"Contents") {
+            Some(Obj::Str(bytes)) => {
+                let len = bytes.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
+                (Some(&bytes[..len]), None)
+            }
+            other => (None, other),
+        };
+        Self {
+            range: d.get(b"ByteRange"),
+            contents,
+            other_contents,
+        }
+    }
 }
 
 // PDF numbers cannot be NaN.
@@ -595,7 +615,7 @@ impl std::hash::Hash for SignatureData<'_> {
                 n.as_int().hash(state);
             }
         }
-        self.contents.and_then(Obj::as_str).hash(state);
+        self.contents.hash(state);
     }
 }
 
@@ -606,6 +626,8 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
     let mut fields: HashMap<Ref, FieldKey> = HashMap::new();
     let mut versions: HashSet<(Ref, Loc)> = HashSet::new();
     let mut found: Vec<(SigFound, Option<FieldKey>)> = Vec::new();
+    let hashes = RandomState::new();
+    let mut direct_positions: HashMap<(FieldKey, u64), Vec<usize>> = HashMap::new();
     for rev in 1..=doc.revs.len() {
         for f in sig_fields(doc, rev) {
             let key = (f.owner, f.name);
@@ -616,20 +638,35 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
                     }
                     fields.insert(v, key);
                 }
-                SigValue::Direct(dict) => found.push((
-                    SigFound {
-                        obj: f.owner.unwrap_or((0, 0)),
-                        first_rev: rev,
-                        doc_timestamp: dict.type_is(b"DocTimeStamp"),
-                        dict,
-                        loc: None,
-                        field: Some(key.1.clone()),
-                    },
-                    Some(key),
-                )),
+                SigValue::Direct(dict) => {
+                    let data = SignatureData::new(&dict);
+                    let positions = direct_positions
+                        .entry((key.clone(), hashes.hash_one(&data)))
+                        .or_default();
+                    // Check hash matches against the dictionaries we already have.
+                    if positions
+                        .iter()
+                        .any(|&i| SignatureData::new(&found[i].0.dict) == data)
+                    {
+                        continue;
+                    }
+                    positions.push(found.len());
+                    found.push((
+                        SigFound {
+                            obj: f.owner.unwrap_or((0, 0)),
+                            first_rev: rev,
+                            doc_timestamp: dict.type_is(b"DocTimeStamp"),
+                            dict,
+                            loc: None,
+                            field: Some(key.1.clone()),
+                        },
+                        Some(key),
+                    ));
+                }
             }
         }
     }
+    let mut collected = HashSet::new();
     for rev in 1..=doc.revs.len() {
         for (num, _) in doc.section_entries(rev) {
             let Some(g) = doc.gen_of(rev, num) else {
@@ -651,6 +688,9 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
                 || d.get(b"ByteRange").and_then(Obj::as_array).is_some()
                     && matches!(d.get(b"Contents"), Some(Obj::Str(_)))
             {
+                if !collected.insert((r, loc)) {
+                    continue;
+                }
                 let key = fields.get(&r).cloned();
                 found.push((
                     SigFound {
@@ -677,10 +717,7 @@ pub fn find_signatures(doc: &Doc) -> Vec<SigFound> {
             (None, Some(k)) => direct.entry(k).or_insert_with(HashSet::new),
             _ => objects.entry(s.obj).or_insert_with(HashSet::new),
         };
-        let data = is_filled(&s.dict).then(|| SignatureData {
-            range: s.dict.get(b"ByteRange"),
-            contents: s.dict.get(b"Contents"),
-        });
+        let data = is_filled(&s.dict).then(|| SignatureData::new(&s.dict));
         let prepared = data.is_none();
         if (prepared && !seen.is_empty()) || !seen.insert(data) {
             continue;
@@ -811,7 +848,7 @@ pub fn sig_fields(doc: &Doc, rev: usize) -> Vec<SigField> {
 
 /// DocMDP permission of a signature: from the signed revision's catalog /Perms /DocMDP or the
 /// signature's own /Reference transform.
-pub fn docmdp_level(doc: &Doc, signature: Ref, rev: usize) -> Option<u8> {
+pub fn docmdp_level(doc: &Doc, signature: &SigFound, rev: usize) -> Option<u8> {
     let from_refs = |d: &Dict, rev: usize| -> Option<u8> {
         let refs = doc.deref(rev, d.get(b"Reference")?)?;
         for r in refs.as_array()? {
@@ -827,19 +864,22 @@ pub fn docmdp_level(doc: &Doc, signature: Ref, rev: usize) -> Option<u8> {
         }
         None
     };
-    let dict = match doc.resolve(rev, signature)? {
-        Obj::Dict(d) => match d.get(b"V") {
-            Some(Obj::Dict(v)) => v.clone(),
-            _ => d,
-        },
-        Obj::Stream(s) => s.dict,
-        _ => return None,
+    let lvl = if signature.loc.is_none() {
+        from_refs(&signature.dict, rev)
+    } else {
+        match doc.resolve(rev, signature.obj)? {
+            Obj::Dict(d) => match d.get(b"V") {
+                Some(Obj::Dict(v)) => from_refs(v, rev),
+                _ => from_refs(&d, rev),
+            },
+            Obj::Stream(s) => from_refs(&s.dict, rev),
+            _ => return None,
+        }
     };
     let certified = doc
         .catalog(rev)
         .and_then(|cat| cat.get(b"Perms").and_then(|p| doc.get_dict(rev, p)))
-        .is_some_and(|perms| perms.get(b"DocMDP").and_then(Obj::as_ref) == Some(signature));
-    let lvl = from_refs(&dict, rev);
+        .is_some_and(|perms| perms.get(b"DocMDP").and_then(Obj::as_ref) == Some(signature.obj));
     if certified {
         Some(lvl.unwrap_or(2))
     } else {

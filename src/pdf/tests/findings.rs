@@ -347,6 +347,35 @@ fn repeated_entries_use_the_location_in_each_revision() {
 }
 
 #[test]
+fn repeated_entry_with_no_initial_object() {
+    let mut b = Builder::new();
+    b.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .obj(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+    // Keep the entry for object 8 in the first table.
+    let start = b.buf.len();
+    b.obj(8, "42");
+    b.buf.truncate(start);
+    append_signature(&mut b, 7, "Custom", CMS);
+    let later = b.buf.len();
+    b.obj(8, "42").revision("/Root 1 0 R");
+    let entry = b.buf[..later]
+        .windows(5)
+        .position(|w| w == b"\n8 1\n")
+        .unwrap()
+        + 5;
+    b.buf[entry..entry + 10].copy_from_slice(format!("{later:010}").as_bytes());
+
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.revisions[1].objects_changed, ["8 0"]);
+    assert!(has(&b.buf, "CONTENT_CHANGED_AFTER_SIGNATURE"));
+
+    b.buf[later..later + b"8 0 obj\n42\nendobj\n".len()].fill(b' ');
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert!(r.revisions[1].objects_changed.is_empty());
+    assert!(!has(&b.buf, "CONTENT_CHANGED_AFTER_SIGNATURE"));
+}
+
+#[test]
 fn newer_section_wins_for_a_repeated_object() {
     let mut b = simple("q", INFO_RL);
     b.stream(4, "", b"q").revision("");
@@ -415,6 +444,37 @@ fn data_after_final_eof() {
     assert!(has(&b, "DATA_AFTER_FINAL_EOF"));
 }
 
+#[test]
+fn whitespace_after_a_signed_final_revision() {
+    for byte in [b' ', b'\n', 0] {
+        let mut b = signature_revision(false);
+        b.raw(&[byte; 512]);
+        assert!(!has(&b.buf, "DATA_AFTER_FINAL_EOF"));
+
+        b.buf.push(byte);
+        let r = analyze(&b.buf, &PdfOptions::default());
+        assert!(r.signatures[0].covers_revision);
+        assert_eq!(r.trailing_bytes, 513);
+        let f = r
+            .findings
+            .iter()
+            .find(|f| f.code == "DATA_AFTER_FINAL_EOF")
+            .unwrap();
+        assert!(matches!(f.severity, rv_pdfauth_pdf::Severity::Medium));
+        assert_eq!(f.params["bytes"], "513");
+    }
+}
+
+#[test]
+fn whitespace_after_an_unsigned_final_revision() {
+    let mut later = signature_revision(false);
+    later.obj(8, "42").revision("/Root 1 0 R");
+    for mut b in [later, simple("q", INFO_RL)] {
+        b.raw(&[b' '; 513]);
+        assert!(has(&b.buf, "DATA_AFTER_FINAL_EOF"));
+    }
+}
+
 fn hybrid_xref(conflict: bool, duplicate: bool) -> Vec<u8> {
     // Revision with a classic table whose trailer points to an xref stream (/XRefStm).
     let mut b = Builder::new();
@@ -452,6 +512,30 @@ fn hybrid_overlap_and_stream_duplicates() {
             conflict || duplicate
         );
     }
+}
+
+#[test]
+fn linked_tables_share_an_xref_stream() {
+    let mut b = simple("q", INFO_RL);
+    let off = b.buf.len();
+    b.raw(b"7 0 obj\n42\nendobj\n");
+    let trailer = format!("/XRefStm {}", b.buf.len());
+    b.stream(
+        9,
+        "/Type /XRef /W [1 2 1] /Index [7 1] /Size 10",
+        &[1, (off >> 8) as u8, off as u8, 0],
+    )
+    .revision(&trailer);
+    let footer = b.buf.windows(9).rposition(|w| w == b"startxref").unwrap();
+    b.buf.truncate(footer);
+    b.obj(8, "43").revision(&trailer);
+    let r = analyze(&b.buf, &PdfOptions::default());
+    assert_eq!(r.revisions[1].objects_added, ["7 0", "8 0", "9 0"]);
+    assert!(!r.revisions[1].xref_consistent);
+    assert!(r.warnings.iter().any(|w| {
+        w.message
+            .contains("object 7 is listed in multiple xref sections")
+    }));
 }
 
 #[test]
@@ -1051,21 +1135,33 @@ fn a_length_that_was_already_wrong_matters_only_for_page_content() {
 
 #[test]
 fn duplicate_contents_does_not_match_the_gap() {
-    let mut b = simple("q", INFO_RL);
-    append_signed_value(
-        &mut b,
-        7,
-        "<< /Type /Sig /Contents <> /ByteRange [0 ",
-        CMS,
-        " >>",
-    );
-    let r = analyze(&b.buf, &PdfOptions::default());
-    let failure = r
-        .findings
-        .iter()
-        .find(|f| f.code == "SIGNATURE_INTEGRITY_FAILED")
-        .unwrap();
-    assert_eq!(failure.params["reason"], "byterange_gap_not_contents");
+    for (prefix, suffix) in [
+        ("<< /Type /Sig /ByteRange [0 ", " >>"),
+        (
+            "<< /FT /Sig /T (s) /V << /Type /Sig /ByteRange [0 ",
+            " >> >>",
+        ),
+    ] {
+        let mut b = simple("q", INFO_RL);
+        b.obj(
+            1,
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R] >> >>",
+        );
+        append_signed_value(
+            &mut b,
+            7,
+            prefix,
+            CMS,
+            &format!(" /Contents <{CMS}>{suffix}"),
+        );
+        let r = analyze(&b.buf, &PdfOptions::default());
+        let failure = r
+            .findings
+            .iter()
+            .find(|f| f.code == "SIGNATURE_INTEGRITY_FAILED")
+            .unwrap();
+        assert_eq!(failure.params["reason"], "byterange_gap_not_contents");
+    }
 }
 
 #[test]

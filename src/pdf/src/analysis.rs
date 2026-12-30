@@ -15,6 +15,8 @@ const IMAGE_PAGE_COVER: f64 = 0.5;
 const MIN_REVISION_GAP_SECS: i64 = 3600;
 const MAX_PAGE_FINDINGS: usize = 100;
 const CONTENT_OP_BUDGET: u64 = 50_000_000;
+// A long tail can put startxref beyond a reader's search window.
+const MAX_TRAILING_WHITESPACE: usize = 512;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{:02x}", x)).collect()
@@ -429,11 +431,12 @@ fn delta(doc: &Doc, rev: usize) -> Delta {
                         // A repeated entry can resolve to a later copy found by scanning.
                         if let XEntry::InUse { offset, .. } = e
                             && doc.entry(rev - 1, num).is_some_and(|(_, prev)| prev == e)
-                            && let Some(old) =
-                                doc.file_object((num, pg), doc.revs[rev - 2].end, offset)
                             && doc
-                                .file_object((num, g), doc.revs[rev - 1].end, offset)
-                                .is_some_and(|new| old.start == new.start)
+                                .file_object((num, pg), doc.revs[rev - 2].end, offset)
+                                .map(|o| o.start)
+                                == doc
+                                    .file_object((num, g), doc.revs[rev - 1].end, offset)
+                                    .map(|o| o.start)
                         {
                             continue;
                         }
@@ -1379,7 +1382,7 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
     }
     if let Some(last) = doc.revs.last() {
         let tail = bytes.get(last.end..).unwrap_or(&[]);
-        if tail.iter().any(|&b| !crate::obj::is_ws(b)) {
+        if tail.len() > MAX_TRAILING_WHITESPACE || tail.iter().any(|&b| !crate::obj::is_ws(b)) {
             f.push(
                 PdfFinding::new("DATA_AFTER_FINAL_EOF", Severity::Medium)
                     .with("bytes", tail.len().to_string()),

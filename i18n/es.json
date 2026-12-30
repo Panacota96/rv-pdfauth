@@ -301,8 +301,8 @@
     },
     "DATA_AFTER_FINAL_EOF": {
       "title": "Datos después del final del archivo",
-      "shows": "Hay %{bytes} bytes después del último marcador %%EOF. Los lectores de PDF los ignoran, por lo que no se muestran.",
-      "does_not_prove": "Algunas herramientas de transferencia y algunos programas añaden relleno o datos de registro; no demuestra que esos bytes sean contenido oculto, pero deben examinarse por separado."
+      "shows": "Hay %{bytes} bytes después de la última línea %%EOF. Al menos uno no es un carácter de espacio en blanco de PDF o hay más de 512. Los lectores pueden reconstruir el índice y mostrar un contenido distinto. Compare el archivo en más de un lector.",
+      "does_not_prove": "Estos bytes no demuestran que haya contenido oculto. Algunos programas añaden relleno o datos de registro."
     },
     "CONTENT_CHANGED_AFTER_SIGNATURE": {
       "title": "Contenido modificado después de la firma",

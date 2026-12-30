@@ -301,8 +301,8 @@
     },
     "DATA_AFTER_FINAL_EOF": {
       "title": "Données après la fin du fichier",
-      "shows": "%{bytes} octets suivent le dernier marqueur %%EOF. Les lecteurs PDF les ignorent : ils ne sont donc pas affichés.",
-      "does_not_prove": "Des outils de transfert et certains logiciels ajoutent du remplissage ou des données de journalisation ; cela ne prouve pas que ces octets sont un contenu caché, mais ils doivent être examinés séparément."
+      "shows": "%{bytes} octets suivent la dernière ligne %%EOF. Au moins un de ces octets n’est pas un caractère d’espacement PDF ou il y a plus de 512 octets. Les lecteurs peuvent reconstruire l’index et afficher un contenu différent. Comparez le fichier dans plusieurs lecteurs.",
+      "does_not_prove": "Ces octets ne prouvent pas la présence de contenu caché. Certains logiciels ajoutent du remplissage ou des données de journalisation."
     },
     "CONTENT_CHANGED_AFTER_SIGNATURE": {
       "title": "Contenu modifié après la signature",

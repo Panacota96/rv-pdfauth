@@ -414,10 +414,11 @@ impl<'a> Doc<'a> {
                 previous: prev.as_ref().and_then(|t| t.int(b"Size")).unwrap_or(0),
                 ..SizeCheck::default()
             };
-            let (mut sec, consistent) = self.read_section(r, r.startxref, &mut size);
+            let mut hybrids = HashMap::new();
+            let (mut sec, consistent) = self.read_section(r, r.startxref, &mut size, &mut hybrids);
             r.xref_consistent &= consistent;
             if let Some(newest) = &mut sec {
-                self.merge_own_sections(r, newest, &mut size);
+                self.merge_own_sections(r, newest, &mut size, &mut hybrids);
                 for (&num, entry) in &newest.entries {
                     if *entry == XEntry::Free {
                         live.remove(&num);
@@ -605,7 +606,13 @@ impl<'a> Doc<'a> {
     }
 
     /// Follow /Prev within this revision, keeping the newest entry and the outgoing /Prev.
-    fn merge_own_sections(&mut self, r: &mut RevInfo, newest: &mut Section, size: &mut SizeCheck) {
+    fn merge_own_sections(
+        &mut self,
+        r: &mut RevInfo,
+        newest: &mut Section,
+        size: &mut SizeCheck,
+        hybrids: &mut HashMap<usize, Option<Section>>,
+    ) {
         let mut seen = HashSet::new();
         seen.insert(newest.offset);
         while let Some(prev) = newest.trailer.int(b"Prev")
@@ -620,7 +627,7 @@ impl<'a> Doc<'a> {
                 r.xref_consistent = false;
                 break;
             }
-            let (older, consistent) = self.read_section(r, Some(at as u64), size);
+            let (older, consistent) = self.read_section(r, Some(at as u64), size, hybrids);
             r.xref_consistent &= consistent;
             let Some(older) = older else { break };
             self.warn(
@@ -657,6 +664,7 @@ impl<'a> Doc<'a> {
         r: &RevInfo,
         startxref: Option<u64>,
         size: &mut SizeCheck,
+        hybrids: &mut HashMap<usize, Option<Section>>,
     ) -> (Option<Section>, bool) {
         let data = self.data;
         let Some(sx) = startxref else {
@@ -720,16 +728,18 @@ impl<'a> Doc<'a> {
         if sec.kind == XrefKind::Table
             && let Some(xs) = sec.trailer.int(b"XRefStm")
         {
-            match usize::try_from(xs)
-                .ok()
-                .and_then(|xs| self.read_xref_stream(xs, r, &mut consistent, size))
-            {
+            match usize::try_from(xs).ok().and_then(|xs| {
+                hybrids
+                    .entry(xs)
+                    .or_insert_with(|| self.read_xref_stream(xs, r, &mut consistent, size))
+                    .as_ref()
+            }) {
                 Some(st) => {
                     sec.kind = XrefKind::Hybrid;
                     if at == sx && (r.start..r.end).contains(&st.offset) {
                         self.xref_streams.insert(st.offset);
                     }
-                    for (num, e) in st.entries {
+                    for (&num, &e) in &st.entries {
                         let old = sec.entries.get(&num).copied();
                         // A free table slot can stand for a compressed object in the stream.
                         if let Some(entry) = old

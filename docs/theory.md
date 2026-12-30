@@ -389,6 +389,10 @@ flowchart TB
 Details that matter in court:
 
 - A `%%EOF` inside a stream or string is not a marker: complete objects are skipped by the scan.
+- In any file, `DATA_AFTER_FINAL_EOF` (medium) flags bytes after the last `%%EOF` line if any byte is
+  not PDF whitespace or if there are more than 512 bytes. Readers that look for `startxref` near the
+  end of the file can miss it, rebuild the index and show different content. Compare the file in
+  more than one reader.
 - With more than 2000 markers, the first 1999 are kept and the rest are merged into the last revision (warning).
 - Each revision requires one `startxref` before `%%EOF`. A second marker produces a warning and
   `XREF_OFFSETS_INCONSISTENT`. The last scanned keyword supplies the offset.
@@ -667,6 +671,7 @@ flowchart TB
   `ETSI.RFC3161`, the value must be a CMS SignedData envelope.
 - Only PDF whitespace may follow the signed range up to the revision boundary.
   For the final revision this check includes all bytes to the end of the file.
+  The 512-byte threshold for `DATA_AFTER_FINAL_EOF` does not affect signature coverage.
   Only signatures with `covers_revision` set appear in the revision's `signed_by` list.
 - Any of `F1`–`F4` → `SIGNATURE_INTEGRITY_FAILED` (high) with the reasons.
 - When none of them fails, a signature value that could not be checked gives `SIGNATURE_NOT_CHECKED` (medium) with

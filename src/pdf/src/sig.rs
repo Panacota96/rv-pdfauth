@@ -609,16 +609,33 @@ impl Eq for SignatureData<'_> {}
 
 impl std::hash::Hash for SignatureData<'_> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        let tag = |o: &Obj| (std::mem::discriminant(o), o.as_int());
+        self.contents.hash(state);
+        self.range.is_some().hash(state);
+        let mut hash_obj = |o: &Obj| {
+            std::mem::discriminant(o).hash(state);
+            match o {
+                Obj::Null => {}
+                Obj::Bool(b) => b.hash(state),
+                Obj::Int(n) => n.hash(state),
+                Obj::Real(x) => (if *x == 0.0 { 0.0 } else { *x }).to_bits().hash(state),
+                Obj::Name(b) | Obj::Str(b) => b.hash(state),
+                Obj::Ref(n, g) => (n, g).hash(state),
+                Obj::Array(a) => a.len().hash(state),
+                Obj::Dict(d) => d.0.len().hash(state),
+                Obj::Stream(s) => s.data_len.hash(state),
+            }
+        };
+        if let Some(range) = self.range {
+            hash_obj(range);
+        }
         if let Some(range) = self.range.and_then(Obj::as_array) {
             for n in range {
-                n.as_int().hash(state);
+                hash_obj(n);
             }
-        } else {
-            self.range.map(tag).hash(state);
         }
-        self.contents.hash(state);
-        self.other_contents.map(tag).hash(state);
+        if let Some(other) = self.other_contents {
+            hash_obj(other);
+        }
     }
 }
 
@@ -929,6 +946,18 @@ mod tests {
         let first = hash(Obj::Int(1), Obj::Int(2));
         assert_ne!(first, hash(Obj::Int(3), Obj::Int(2)));
         assert_ne!(first, hash(Obj::Int(1), Obj::Int(3)));
+        for (a, b) in [
+            (Obj::Name(vec![1]), Obj::Name(vec![2])),
+            (Obj::Ref(1, 0), Obj::Ref(1, 1)),
+            (Obj::Str(vec![1]), Obj::Str(vec![2])),
+            (Obj::Real(0.5), Obj::Real(1.5)),
+        ] {
+            assert_ne!(
+                hash(Obj::Array(vec![a.clone()]), Obj::Null),
+                hash(Obj::Array(vec![b.clone()]), Obj::Null)
+            );
+            assert_ne!(hash(Obj::Null, a), hash(Obj::Null, b));
+        }
         assert_eq!(
             hash(Obj::Real(-0.0), Obj::Real(0.0)),
             hash(Obj::Real(0.0), Obj::Real(-0.0))

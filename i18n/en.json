@@ -301,8 +301,8 @@
     },
     "DATA_AFTER_FINAL_EOF": {
       "title": "Data after the end of the file",
-      "shows": "%{bytes} bytes follow the last %%EOF marker. PDF readers ignore them, so they are not displayed.",
-      "does_not_prove": "Transfer tools and some writers append padding or log data; this does not show that the extra bytes are hidden content, but they should be examined separately."
+      "shows": "There are %{bytes} bytes after the last %%EOF line. At least one is not PDF whitespace, or there are more than 512. Readers can rebuild the index and show different content. Compare the file in more than one reader.",
+      "does_not_prove": "These bytes do not prove that content is hidden. Some programs add padding or log data."
     },
     "CONTENT_CHANGED_AFTER_SIGNATURE": {
       "title": "Content changed after signing",

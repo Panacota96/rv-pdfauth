@@ -16,7 +16,7 @@ const MIN_REVISION_GAP_SECS: i64 = 3600;
 const MAX_PAGE_FINDINGS: usize = 100;
 const CONTENT_OP_BUDGET: u64 = 50_000_000;
 // A long tail can put startxref beyond a reader's search window.
-const MAX_TRAILING_WHITESPACE: usize = 512;
+const MAX_STARTXREF_DISTANCE: usize = 576;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{:02x}", x)).collect()
@@ -933,7 +933,7 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
             out.revision = doc
                 .revs
                 .iter()
-                .position(|r| r.end as u64 == end || (r.eof_pos + 5) as u64 == end)
+                .position(|r| ((r.eof_pos + 5) as u64..=r.end as u64).contains(&end))
                 .map(|i| i + 1);
         }
         let gap_ok = ranges_ok && span.is_some_and(|(a, b)| a as u64 == br[1] && b as u64 == br[2]);
@@ -1382,10 +1382,13 @@ pub fn build(bytes: &[u8], opts: &PdfOptions) -> PdfReport {
     }
     if let Some(last) = doc.revs.last() {
         let tail = bytes.get(last.end..).unwrap_or(&[]);
-        if tail.len() > MAX_TRAILING_WHITESPACE || tail.iter().any(|&b| !crate::obj::is_ws(b)) {
+        let distance = bytes.len() - last.startxref_pos.unwrap_or(last.eof_pos);
+        let has_data = tail.iter().any(|&b| !crate::obj::is_ws(b));
+        if has_data || distance > MAX_STARTXREF_DISTANCE {
+            let count = if has_data { tail.len() } else { distance };
             f.push(
                 PdfFinding::new("DATA_AFTER_FINAL_EOF", Severity::Medium)
-                    .with("bytes", tail.len().to_string()),
+                    .with("bytes", count.to_string()),
             );
         }
     }

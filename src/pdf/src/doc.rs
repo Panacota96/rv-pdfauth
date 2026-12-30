@@ -113,6 +113,7 @@ pub struct RevInfo {
     pub start: usize,
     pub end: usize,
     pub eof_pos: usize,
+    pub startxref_pos: Option<usize>,
     pub startxref: Option<u64>,
     pub section: Option<Section>,
     /// Trailer with /Root and /Info inherited from earlier revisions when missing.
@@ -355,7 +356,8 @@ impl<'a> Doc<'a> {
             let markers = &self.scan.startxrefs;
             let markers = &markers[markers.partition_point(|(p, _)| *p < start)
                 ..markers.partition_point(|(p, _)| *p < eof_pos)];
-            let startxref = markers.last().and_then(|(_, v)| *v);
+            let (startxref_pos, startxref) =
+                markers.last().and_then(|&(p, v)| v.map(|v| (p, v))).unzip();
             // The final marker in the bytes must agree with the token scan.
             let last = obj::rfind(&self.data[start..eof_pos], b"startxref", eof_pos - start)
                 .map(|p| start + p);
@@ -371,6 +373,7 @@ impl<'a> Doc<'a> {
                 start,
                 end,
                 eof_pos,
+                startxref_pos,
                 startxref,
                 section: None,
                 trailer: Dict::default(),

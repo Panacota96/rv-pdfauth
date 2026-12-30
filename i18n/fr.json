@@ -300,8 +300,8 @@
       "does_not_prove": "Certains logiciels courants produisent des fichiers hybrides par souci de compatibilité ; l'analyse compare les deux vues et signale les différences dans les avertissements."
     },
     "DATA_AFTER_FINAL_EOF": {
-      "title": "Données après la fin du fichier",
-      "shows": "%{bytes} octets suivent la dernière ligne %%EOF. Au moins un de ces octets n’est pas un caractère d’espacement PDF ou il y a plus de 512 octets. Les lecteurs peuvent reconstruire l’index et afficher un contenu différent. Comparez le fichier dans plusieurs lecteurs.",
+      "title": "Données en fin de fichier",
+      "shows": "Examinez les %{bytes} derniers octets. Un octet après la dernière ligne %%EOF n’est pas un caractère d’espacement PDF ou le dernier startxref se trouve à plus de 576 octets de la fin du fichier. Les lecteurs peuvent reconstruire l’index et afficher un contenu différent. Comparez le fichier dans plusieurs lecteurs.",
       "does_not_prove": "Ces octets ne prouvent pas la présence de contenu caché. Certains logiciels ajoutent du remplissage ou des données de journalisation."
     },
     "CONTENT_CHANGED_AFTER_SIGNATURE": {

@@ -442,37 +442,111 @@ fn data_after_final_eof() {
     let r = analyze(&b, &PdfOptions::default());
     assert_eq!(r.trailing_bytes, 18);
     assert!(has(&b, "DATA_AFTER_FINAL_EOF"));
+    b.extend_from_slice(&[b' '; 600]);
+    let r = analyze(&b, &PdfOptions::default());
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.code == "DATA_AFTER_FINAL_EOF")
+        .unwrap();
+    assert_eq!(f.params["bytes"], "618");
 }
 
 #[test]
 fn whitespace_after_a_signed_final_revision() {
     for byte in [b' ', b'\n', 0] {
         let mut b = signature_revision(false);
-        b.raw(&[byte; 512]);
+        let start = b.buf.windows(9).rposition(|w| w == b"startxref").unwrap();
+        let end = b.buf.len();
+        b.buf.resize(start + 576, byte);
         assert!(!has(&b.buf, "DATA_AFTER_FINAL_EOF"));
 
         b.buf.push(byte);
         let r = analyze(&b.buf, &PdfOptions::default());
         assert!(r.signatures[0].covers_revision);
-        assert_eq!(r.trailing_bytes, 513);
+        assert_eq!(r.trailing_bytes, (b.buf.len() - end) as u64);
         let f = r
             .findings
             .iter()
             .find(|f| f.code == "DATA_AFTER_FINAL_EOF")
             .unwrap();
         assert!(matches!(f.severity, rv_pdfauth_pdf::Severity::Medium));
-        assert_eq!(f.params["bytes"], "513");
+        assert_eq!(f.params["bytes"], "577");
     }
 }
 
 #[test]
-fn whitespace_after_an_unsigned_final_revision() {
+fn padding_in_the_final_revision() {
     let mut later = signature_revision(false);
     later.obj(8, "42").revision("/Root 1 0 R");
-    for mut b in [later, simple("q", INFO_RL)] {
-        b.raw(&[b' '; 513]);
-        assert!(has(&b.buf, "DATA_AFTER_FINAL_EOF"));
+    for b in [simple("q", INFO_RL), later] {
+        let start = b.buf.windows(9).rposition(|w| w == b"startxref").unwrap();
+        let eof = b.buf.len() - b"%%EOF\n".len();
+        for (at, padding) in [
+            (start + 9, " ".repeat(600)),
+            (eof, " ".repeat(600)),
+            (eof, format!("%{}\n", "a".repeat(600))),
+            (eof + 5, " ".repeat(600)),
+            (eof + 5, "\t".repeat(600)),
+            (b.buf.len(), " ".repeat(600)),
+        ] {
+            let mut bytes = b.bytes();
+            bytes.splice(at..at, padding.bytes());
+            let r = analyze(&bytes, &PdfOptions::default());
+            assert_eq!(r.trailing_bytes, if at == b.buf.len() { 600 } else { 0 });
+            let f = r
+                .findings
+                .iter()
+                .find(|f| f.code == "DATA_AFTER_FINAL_EOF")
+                .unwrap();
+            assert_eq!(f.params["bytes"], (bytes.len() - start).to_string());
+        }
     }
+}
+
+#[test]
+fn padding_after_crlf() {
+    let mut b = simple("q", INFO_RL);
+    let start = b.buf.windows(9).rposition(|w| w == b"startxref").unwrap();
+    let footer = std::str::from_utf8(&b.buf[start..])
+        .unwrap()
+        .replace('\n', "\r\n");
+    b.buf.truncate(start);
+    b.raw(footer.as_bytes()).raw(&[b' '; 500]);
+    assert!(!has(&b.buf, "DATA_AFTER_FINAL_EOF"));
+}
+
+#[test]
+fn final_revision_without_a_readable_startxref() {
+    let mut b = simple("q", INFO_RL);
+    b.raw(b"startxref\n?\n%%EOF\n").raw(&[b' '; 570]);
+    assert!(!has(&b.buf, "DATA_AFTER_FINAL_EOF"));
+    b.buf.push(b' ');
+    let r = analyze(&b.buf, &PdfOptions::default());
+    let f = r
+        .findings
+        .iter()
+        .find(|f| f.code == "DATA_AFTER_FINAL_EOF")
+        .unwrap();
+    assert_eq!(f.params["bytes"], "577");
+}
+
+#[test]
+fn signature_through_cr_before_lf() {
+    let mut b = signature_revision(false).buf;
+    let marker = b"] /Contents ";
+    let end = b.windows(marker.len()).rposition(|w| w == marker).unwrap();
+    let len = std::str::from_utf8(&b[end - 4..end])
+        .unwrap()
+        .parse::<usize>()
+        .unwrap();
+    b[end - 4..end].copy_from_slice(format!("{:04}", len + 1).as_bytes());
+    b.pop();
+    b.extend_from_slice(b"\r\n");
+    let r = analyze(&b, &PdfOptions::default());
+    assert_eq!(r.signatures[0].revision, Some(2));
+    assert!(r.signatures[0].covers_revision);
+    assert!(!has(&b, "SIGNATURE_INTEGRITY_FAILED"));
 }
 
 fn hybrid_xref(conflict: bool, duplicate: bool) -> Vec<u8> {

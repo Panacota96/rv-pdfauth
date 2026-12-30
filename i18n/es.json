@@ -300,8 +300,8 @@
       "does_not_prove": "Algunos programas de uso común generan archivos híbridos por compatibilidad; el análisis compara ambas vistas y reporta las diferencias en las advertencias."
     },
     "DATA_AFTER_FINAL_EOF": {
-      "title": "Datos después del final del archivo",
-      "shows": "Hay %{bytes} bytes después de la última línea %%EOF. Al menos uno no es un carácter de espacio en blanco de PDF o hay más de 512. Los lectores pueden reconstruir el índice y mostrar un contenido distinto. Compare el archivo en más de un lector.",
+      "title": "Datos al final del archivo",
+      "shows": "Examine los últimos %{bytes} bytes. Un byte después de la última línea %%EOF no es un carácter de espacio en blanco de PDF o el último startxref está a más de 576 bytes del final del archivo. Los lectores pueden reconstruir el índice y mostrar un contenido distinto. Compare el archivo en más de un lector.",
       "does_not_prove": "Estos bytes no demuestran que haya contenido oculto. Algunos programas añaden relleno o datos de registro."
     },
     "CONTENT_CHANGED_AFTER_SIGNATURE": {
